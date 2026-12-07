@@ -161,7 +161,7 @@ export function yaobertRespond(message: string, ctx: YaobertContext): YaobertRep
     const recipe = parseRecipePaste(text)
     if (recipe) {
       return {
-        text: `Nice — shelved “${recipe.title}” (~${recipe.minutes} min) in your recipe options. ${recipe.ingredients.length} ingredient lines, ${recipe.steps.length} steps. It’ll show up on Plan; assign it whenever.`,
+        text: `Nice — shelved “${recipe.title}” (~${recipe.minutes} min) with a full cook page (${recipe.ingredients.length} ingredients, ${recipe.steps.length} timed steps). Open it from Plan → Open recipe, then assign whenever.`,
         actions: [{ type: 'add_recipe', recipe }],
       }
     }

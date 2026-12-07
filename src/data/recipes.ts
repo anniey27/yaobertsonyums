@@ -48,7 +48,7 @@ export const SEED_RECIPES: Recipe[] = [
       { name: 'Garlic', amount: '2 cloves, minced', optional: true },
       { name: 'Soy sauce', amount: '1–1½ tbsp' },
       { name: 'Shaoxing wine', amount: '1 tbsp splash', optional: true },
-      { name: 'Neutral oil', amount: '1 tsp if pan is dry' },
+      { name: 'Neutral oil', amount: '1 tsp if pan is dry', optional: true },
       { name: 'Chili oil (Drew only)', amount: 'to taste on the side', optional: true },
     ],
     ingredientGroups: [
@@ -67,6 +67,7 @@ export const SEED_RECIPES: Recipe[] = [
           { name: 'Soy sauce', amount: '1–1½ tbsp' },
           { name: 'Shaoxing wine', amount: '1 tbsp', optional: true },
           { name: 'Garlic', amount: '2 cloves', optional: true },
+          { name: 'Neutral oil', amount: '1 tsp if pan is dry', optional: true },
           { name: 'Chili oil', amount: 'side dish for Drew', optional: true },
         ],
       },
