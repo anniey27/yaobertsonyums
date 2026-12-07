@@ -292,6 +292,22 @@ export const SEED_INVENTORY: InventoryItem[] = [
     quantity: 'assorted',
     urgency: 'staple',
   }),
+  item({
+    id: 'soybean-paste',
+    name: 'Soybean paste (doubanjiang)',
+    location: 'pantry',
+    quantity: '1 jar',
+    urgency: 'staple',
+    notes: 'Fermented chili bean paste',
+  }),
+  item({
+    id: 'sweet-flour-paste',
+    name: 'Sweet flour paste (tianmianjiang)',
+    location: 'pantry',
+    quantity: '1 jar',
+    urgency: 'staple',
+    notes: 'Sweet bean / flour paste for noodles & stir-fry',
+  }),
 
   // Freezer
   item({
@@ -446,7 +462,7 @@ export const SEED_PREFERENCES: PreferenceProfile = {
 }
 
 /** Bump when seed inventory / prefs / staples / equipment / recipes change meaningfully. */
-export const SEED_VERSION = 6
+export const SEED_VERSION = 7
 
 const SEED_LEFTOVERS: LeftoverLog[] = [
   {

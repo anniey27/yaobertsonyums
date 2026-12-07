@@ -7,6 +7,7 @@ export type FoodType =
   | 'grain'
   | 'fruit'
   | 'veggie'
+  | 'sauce'
   | 'leftover'
   | 'other'
 
@@ -17,6 +18,7 @@ export const FOOD_TYPES: FoodType[] = [
   'grain',
   'fruit',
   'veggie',
+  'sauce',
   'leftover',
   'other',
 ]
@@ -28,6 +30,7 @@ export const FOOD_TYPE_LABEL: Record<FoodType, string> = {
   grain: 'Grains',
   fruit: 'Fruit',
   veggie: 'Veggies',
+  sauce: 'Sauces & condiments',
   leftover: 'Leftovers',
   other: 'Other',
 }
@@ -42,6 +45,14 @@ export function inferFoodType(item: InventoryItem): FoodType {
     return 'meat'
   }
   if (/salmon|tuna|fish|shrimp|seafood|cod|tilapia/.test(n)) return 'seafood'
+  // Before grain — “sweet flour paste” / sauces must not land in Grains
+  if (
+    /sauce|paste|douban|tianmian|miso|marinara|alfredo|mayo|mustard|ketchup|dressing|vinegar|mirin|condiment|chili oil|soy|oyster|ranch|caesar|tabasco|cholula|\boil\b/.test(
+      n,
+    )
+  ) {
+    return 'sauce'
+  }
   if (/yogurt|milk|cheese|butter|cream|egg|parmesan|kefir/.test(n)) return 'dairy'
   if (
     /rice|pasta|macaroni|udon|tortilla|bagel|bread|potato|noodle|oat|quinoa|couscous|flour/.test(n)
