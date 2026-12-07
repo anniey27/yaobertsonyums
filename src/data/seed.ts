@@ -445,7 +445,7 @@ export const SEED_PREFERENCES: PreferenceProfile = {
 }
 
 /** Bump when seed inventory / prefs / staples / equipment / recipes change meaningfully. */
-export const SEED_VERSION = 3
+export const SEED_VERSION = 4
 
 const SEED_LEFTOVERS: LeftoverLog[] = [
   {
@@ -475,7 +475,7 @@ export function createSeedState(): AppState {
     preferences: structuredClone(SEED_PREFERENCES),
     staples: SEED_STAPLES.map((s) => ({ ...s })),
     equipment: SEED_EQUIPMENT.map((e) => ({ ...e })),
-    recipes: SEED_RECIPES.map((r) => ({ ...r, ingredients: r.ingredients.map((i) => ({ ...i })), steps: [...r.steps] })),
+    recipes: SEED_RECIPES.map((r) => structuredClone(r)),
     favorites: [],
     leftovers: SEED_LEFTOVERS.map((l) => ({ ...l })),
     weekPlan: [],

@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CalendarView } from './components/CalendarView'
 import { InventoryView } from './components/InventoryView'
 import { PlanView } from './components/PlanView'
 import { PreferencesView } from './components/PreferencesView'
+import { RecipeView } from './components/RecipeView'
 import { YaobertChat } from './components/YaobertChat'
 import { useHousehold } from './hooks/useHousehold'
+import { allRecipes } from './lib/meals'
+import { parseRecipeHash, recipeHref } from './lib/recipeFormat'
 
 type Tab = 'inventory' | 'plan' | 'calendar' | 'prefs'
 
@@ -18,12 +21,95 @@ const TABS: { id: Tab; label: string; short: string }[] = [
 export default function App() {
   const [tab, setTab] = useState<Tab>('plan')
   const [yaobertOpen, setYaobertOpen] = useState(false)
+  const [recipeId, setRecipeId] = useState<string | null>(() =>
+    parseRecipeHash(window.location.hash),
+  )
+  const [pendingAssignId, setPendingAssignId] = useState<string | null>(null)
   const household = useHousehold()
   const { state } = household
 
+  const library = useMemo(() => allRecipes(state.recipes), [state.recipes])
+
+  const activeRecipe = useMemo(() => {
+    if (!recipeId) return null
+    const fromLibrary = library.find((r) => r.id === recipeId || r.key === recipeId)
+    if (fromLibrary) return fromLibrary
+    if (recipeId.startsWith('leftover-')) {
+      const invId = recipeId.replace(/^leftover-/, '')
+      const item = state.inventory.find((i) => i.id === invId)
+      if (!item) return null
+      return {
+        id: recipeId,
+        key: recipeId,
+        title: `Reheat: ${item.name}`,
+        notes: item.notes || 'Logged leftover',
+        intro: `Reheat ${item.name} until hot throughout. Leftovers deserve a real plate.`,
+        servings: item.quantity || '1–2',
+        equipment: [
+          { name: 'Microwave-safe dish or skillet', purpose: 'Even reheat' },
+          { name: 'Lid or plate cover', purpose: 'Trap steam' },
+        ],
+        ingredients: [{ name: item.name, amount: item.quantity || '1 portion', inventoryId: item.id }],
+        steps: [
+          { instruction: 'Pull leftover from the fridge.', minutes: 1 },
+          {
+            instruction: 'Add a splash of water if dry. Reheat covered until steaming hot, stirring once.',
+            minutes: 4,
+            doneness: 'Hot all the way through (165°F if checking).',
+          },
+          { instruction: 'Plate or pack for lunch. Heat on the side only if Drew wants it.', minutes: 1 },
+        ],
+        serve: 'Hot plate or lunchbox.',
+        variations: ['Crisp in a skillet for better texture.'],
+        minutes: 8,
+        priority: 70,
+        heat: 'none' as const,
+        style: 'easy' as const,
+        source: 'leftover',
+      }
+    }
+    return null
+  }, [recipeId, library, state.inventory])
+
+  useEffect(() => {
+    const onHash = () => setRecipeId(parseRecipeHash(window.location.hash))
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [tab])
+  }, [tab, recipeId])
+
+  function openRecipe(id: string) {
+    window.location.hash = recipeHref(id).slice(1)
+  }
+
+  function closeRecipe() {
+    history.pushState(null, '', window.location.pathname + window.location.search)
+    setRecipeId(null)
+  }
+
+  if (activeRecipe) {
+    return (
+      <div className="app-shell recipe-shell">
+        <RecipeView
+          recipe={activeRecipe}
+          onBack={closeRecipe}
+          isFavorite={
+            state.favorites.includes(activeRecipe.id) ||
+            state.favorites.includes(activeRecipe.key)
+          }
+          onFavorite={() => household.toggleFavorite(activeRecipe.id)}
+          onAssign={() => {
+            setPendingAssignId(activeRecipe.id)
+            closeRecipe()
+            setTab('plan')
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="app-shell">
@@ -75,6 +161,9 @@ export default function App() {
             onLogLeftover={household.logLeftover}
             onRemoveLeftover={household.removeLeftover}
             onGoToCalendar={() => setTab('calendar')}
+            onOpenRecipe={openRecipe}
+            pendingAssignId={pendingAssignId}
+            onPendingAssignHandled={() => setPendingAssignId(null)}
           />
         )}
 
@@ -85,6 +174,7 @@ export default function App() {
             onShiftWeek={household.shiftWeek}
             onSaveMeal={household.setMeal}
             onClearMeal={household.clearMeal}
+            onOpenRecipe={openRecipe}
           />
         )}
 

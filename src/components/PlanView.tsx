@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { formatDayLabel, weekDays } from '../lib/dates'
 import { assignOptionToDay, listMealOptions, type RankedMealOption } from '../lib/meals'
+import { recipeHref } from '../lib/recipeFormat'
 import type {
   CookBy,
   InventoryItem,
@@ -32,6 +33,9 @@ type Props = {
   }) => void
   onRemoveLeftover: (id: string) => void
   onGoToCalendar?: () => void
+  onOpenRecipe?: (id: string) => void
+  pendingAssignId?: string | null
+  onPendingAssignHandled?: () => void
 }
 
 export function PlanView({
@@ -47,6 +51,9 @@ export function PlanView({
   onLogLeftover,
   onRemoveLeftover,
   onGoToCalendar,
+  onOpenRecipe,
+  pendingAssignId,
+  onPendingAssignHandled,
 }: Props) {
   const days = weekDays(weekStart)
   const options = useMemo(
@@ -59,7 +66,6 @@ export function PlanView({
   const nameById = useMemo(() => new Map(inventory.map((i) => [i.id, i.name])), [inventory])
 
   const [filter, setFilter] = useState<'all' | 'favorites' | 'leftovers'>('all')
-  const [expanded, setExpanded] = useState<string | null>(null)
   const [assigning, setAssigning] = useState<RankedMealOption | null>(null)
   const [assignDay, setAssignDay] = useState(days[0] ?? '')
   const [assignType, setAssignType] = useState<MealType>('dinner')
@@ -84,6 +90,15 @@ export function PlanView({
     setAssignFor(option.forWhom ?? (option.mealType === 'lunch' ? 'drew' : 'both'))
     setAssignCook('either')
   }
+
+  useEffect(() => {
+    if (!pendingAssignId) return
+    const opt = options.find((o) => o.id === pendingAssignId || o.key === pendingAssignId)
+    if (opt) openAssign(opt)
+    onPendingAssignHandled?.()
+    // openAssign is stable enough for this one-shot handoff
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAssignId, options])
 
   function confirmAssign(e: React.FormEvent) {
     e.preventDefault()
@@ -119,8 +134,8 @@ export function PlanView({
         <div>
           <h2>Cook from what you have</h2>
           <p>
-            Browse meal options, check missing ingredients and steps, then assign a day. Your week
-            lives on the Calendar tab.
+            Browse meal options, open the full recipe page to cook, then assign a day. Your week lives
+            on the Calendar tab.
           </p>
         </div>
       </div>
@@ -192,7 +207,6 @@ export function PlanView({
         <div className="options-list">
           {visibleOptions.map((opt) => {
             const isFav = favorites.includes(opt.id) || favorites.includes(opt.key)
-            const isOpen = expanded === opt.id
             return (
               <article key={opt.id} className="option-card">
                 <div className="option-top">
@@ -208,6 +222,7 @@ export function PlanView({
                 </div>
                 <div className="tag-row">
                   <span className="soft-tag">~{opt.minutes} min</span>
+                  <span className="soft-tag">{opt.steps?.length ?? 0} cook steps</span>
                   {opt.heat === 'optional-side' && (
                     <span className="soft-tag">mild + side heat</span>
                   )}
@@ -237,24 +252,32 @@ export function PlanView({
                     ))}
                 </div>
 
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => setExpanded(isOpen ? null : opt.id)}
-                >
-                  {isOpen ? 'Hide steps' : 'Steps & time'}
-                </button>
-                {isOpen && (
-                  <ol className="steps-list">
-                    {opt.steps.map((s, idx) => (
-                      <li key={idx}>{s}</li>
-                    ))}
-                  </ol>
-                )}
-
-                <button type="button" className="btn btn-primary" onClick={() => openAssign(opt)}>
-                  Assign to a day
-                </button>
+                <div className="form-actions">
+                  <a
+                    className="btn btn-primary"
+                    href={recipeHref(opt.id)}
+                    onClick={(e) => {
+                      if (onOpenRecipe) {
+                        e.preventDefault()
+                        onOpenRecipe(opt.id)
+                      }
+                    }}
+                  >
+                    Open recipe
+                  </a>
+                  <a
+                    className="btn"
+                    href={recipeHref(opt.id)}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open cook page in a new tab"
+                  >
+                    New tab
+                  </a>
+                  <button type="button" className="btn btn-ghost" onClick={() => openAssign(opt)}>
+                    Assign
+                  </button>
+                </div>
               </article>
             )
           })}

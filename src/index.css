@@ -215,12 +215,19 @@ a {
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.55);
   padding: 0.65rem 1rem;
   min-height: 44px;
   border-radius: 999px;
   font-weight: 600;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
   transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
 }
 
@@ -1252,6 +1259,239 @@ textarea {
   50% {
     transform: scale(1.08);
     box-shadow: 0 0 0 10px rgba(232, 168, 56, 0.1);
+  }
+}
+
+/* —— Dedicated cook-mode recipe page —— */
+.recipe-shell {
+  padding-bottom: 2rem;
+}
+
+.recipe-page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem 1.1rem 3rem;
+}
+
+.recipe-page-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 0.65rem 0;
+  background: linear-gradient(180deg, rgba(247, 240, 229, 0.96), rgba(247, 240, 229, 0.88));
+  backdrop-filter: blur(8px);
+}
+
+.recipe-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.recipe-kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.recipe-page-title {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 5vw, 2.55rem);
+  line-height: 1.12;
+  font-weight: 650;
+  color: var(--forest-deep);
+}
+
+.recipe-intro {
+  margin: 0 0 1rem;
+  font-size: 1.05rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.recipe-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.recipe-hero-block {
+  margin-bottom: 1.75rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.recipe-section {
+  margin-bottom: 1.75rem;
+}
+
+.recipe-section h2 {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  color: var(--forest-deep);
+}
+
+.recipe-section h3 {
+  margin: 0.85rem 0 0.4rem;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.recipe-equip-list,
+.recipe-ing-list,
+.recipe-var-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.recipe-equip-list li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid rgba(61, 48, 32, 0.08);
+}
+
+.recipe-equip-list li span {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+.recipe-ing-list li {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 7.5rem) 1fr;
+  gap: 0.65rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px dashed rgba(61, 48, 32, 0.1);
+}
+
+.recipe-ing-list li.optional {
+  opacity: 0.78;
+}
+
+.ing-amount {
+  font-weight: 600;
+  color: var(--forest);
+  font-variant-numeric: tabular-nums;
+}
+
+.ing-name {
+  color: var(--ink);
+}
+
+.cook-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1.15rem;
+}
+
+.cook-step {
+  padding: 1rem 1rem 1.05rem;
+  border-radius: 16px;
+  background: rgba(255, 252, 246, 0.72);
+  border: 1px solid rgba(63, 92, 69, 0.14);
+}
+
+.cook-step-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.cook-step-num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--forest-deep);
+  color: #f7f2e8;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.cook-step-text {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.cook-aside {
+  margin: 0.65rem 0 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.cook-aside .aside-label {
+  display: inline-block;
+  margin-right: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--forest);
+}
+
+.cook-aside.why {
+  background: rgba(63, 92, 69, 0.08);
+}
+
+.cook-aside.tip {
+  background: rgba(217, 133, 59, 0.12);
+}
+
+.cook-aside.doneness {
+  background: rgba(181, 72, 44, 0.08);
+}
+
+.recipe-prose {
+  margin: 0;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.recipe-var-list li {
+  padding: 0.45rem 0 0.45rem 1rem;
+  position: relative;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.recipe-var-list li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.85rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--honey);
+}
+
+@media (max-width: 520px) {
+  .recipe-ing-list li {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
   }
 }
 

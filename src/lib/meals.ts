@@ -1,7 +1,9 @@
 import { weekDays } from './dates'
 import { SEED_RECIPES } from '../data/recipes'
+import { asCookSteps, stepLines } from './recipeFormat'
 import type {
   CookBy,
+  CookStep,
   InventoryItem,
   MealType,
   PlannedMeal,
@@ -130,12 +132,38 @@ function leftoverOptions(inventory: InventoryItem[]): RankedMealOption[] {
         notes: item.leftoverFromMeal
           ? `Leftover from ${item.leftoverFromMeal}${item.leftoverFromDay ? ` (${item.leftoverFromDay.slice(5)})` : ''}.`
           : item.notes || 'Logged leftover — easy lunch or lazy dinner.',
-        ingredients: [{ name: item.name, inventoryId: item.id }],
-        steps: [
-          'Pull leftover from the fridge.',
-          'Reheat until hot (microwave or pan).',
-          'Eat as lunch or an easy dinner — done.',
+        intro: item.leftoverFromMeal
+          ? `This is ${item.name} left from ${item.leftoverFromMeal}. Reheat until properly hot — leftovers deserve a real plate, not a cold fridge bite.`
+          : `Logged leftover: ${item.name}. Reheat carefully so it’s hot all the way through, then eat as lunch or a lazy dinner.`,
+        servings: item.quantity || '1–2',
+        onePot: true,
+        equipment: [
+          { name: 'Microwave-safe dish or skillet', purpose: 'Even reheat without drying out' },
+          { name: 'Lid or plate cover', purpose: 'Trap steam so food stays moist' },
         ],
+        ingredients: [{ name: item.name, amount: item.quantity || '1 portion', inventoryId: item.id }],
+        steps: [
+          {
+            instruction: 'Pull the leftover from the fridge and transfer to a microwave-safe dish or skillet.',
+            minutes: 1,
+          },
+          {
+            instruction: 'If it looks dry, add a tiny splash of water or stock. Cover loosely.',
+            minutes: 1,
+            why: 'Steam brings leftovers back to life instead of turning them into jerky.',
+          },
+          {
+            instruction: 'Reheat in bursts (microwave 45–60s, stir, repeat) or warm in a pan over medium, stirring.',
+            minutes: 4,
+            doneness: 'Steaming hot throughout — 165°F if you’re checking.',
+          },
+          {
+            instruction: 'Taste. Eat as lunch or easy dinner. Keep any chili on the side if Annie’s sharing.',
+            minutes: 1,
+          },
+        ],
+        serve: 'Hot plate or packed lunch.',
+        variations: ['Crisp in a skillet for better texture.', 'Fold into a quesadilla with cheese for Drew.'],
         minutes: 8,
         priority: item.urgency === 'use-soon' ? 96 : 70,
         heat: 'none',
@@ -222,7 +250,7 @@ export function assignOptionToDay(
     ideaKey: option.key,
     recipeId: option.id,
     minutes: option.minutes,
-    steps: option.steps,
+    steps: stepLines(option.steps),
     ...extras,
     slotKind: extras?.slotKind ?? 'meal',
   })
@@ -322,12 +350,56 @@ export function weekDayList(weekStart: string): string[] {
   return weekDays(weekStart)
 }
 
-/** Parse a pasted recipe / URL note into a Recipe draft. */
+function parseAmountAndName(line: string): { name: string; amount?: string; optional?: boolean } {
+  const cleaned = line.replace(/^[-*•]\s+/, '').trim()
+  const optional = /\(optional\)|\boptional\b/i.test(cleaned)
+  const bare = cleaned.replace(/\(optional\)/gi, '').trim()
+  // "1 cup soy sauce" or "Soy sauce — 1 tbsp"
+  const em = bare.match(/^(.+?)\s+[—–-]\s+(.+)$/)
+  if (em) return { name: em[1].trim(), amount: em[2].trim(), optional: optional || undefined }
+  const lead = bare.match(
+    /^(\d[\d\s\/.]*\s*(?:cups?|tbsps?|tsps?|oz|ounces?|lbs?|g|kg|cloves?|packs?|cans?|heads?|slices?)(?:\s*\([^)]*\))?)\s+(.+)$/i,
+  )
+  if (lead) return { name: lead[2].trim(), amount: lead[1].trim(), optional: optional || undefined }
+  return { name: bare, optional: optional || undefined }
+}
+
+function enrichPastedStep(raw: string): CookStep {
+  const instruction = raw.trim()
+  const minutesMatch = instruction.match(/\((\d+)\s*(?:–|-|to)\s*\d+\s*min|\((\d+)\s*min|(\d+)\s*min(?:utes?)?\)/i)
+  const minutes = minutesMatch
+    ? Number(minutesMatch[1] || minutesMatch[2] || minutesMatch[3])
+    : undefined
+  const tipMatch = instruction.match(/(?:^|\.\s+)(Tip:?\s*.+)$/i)
+  const whyMatch = instruction.match(/(?:^|\.\s+)(Why:?\s*.+)$/i)
+  const donenessMatch = instruction.match(
+    /((?:until|look for|should be|doneness)[^.]*\.)/i,
+  )
+  let text = instruction
+  let tip: string | undefined
+  let why: string | undefined
+  if (tipMatch) {
+    tip = tipMatch[1].replace(/^Tip:?\s*/i, '').trim()
+    text = text.replace(tipMatch[0], '').trim()
+  }
+  if (whyMatch) {
+    why = whyMatch[1].replace(/^Why:?\s*/i, '').trim()
+    text = text.replace(whyMatch[0], '').trim()
+  }
+  return {
+    instruction: text || instruction,
+    minutes,
+    tip,
+    why,
+    doneness: donenessMatch?.[1]?.trim(),
+  }
+}
+
+/** Parse a pasted recipe / URL note into a deep Recipe draft. */
 export function parseRecipePaste(raw: string): Recipe | null {
   let text = raw.trim()
   if (!text) return null
 
-  // Strip chat-command prefixes Annie/Drew/Yaobert chips use
   text = text
     .replace(/^(add|save|here'?s)\s+(this\s+|the\s+)?recipe\s*[:\-–]?\s*/i, '')
     .trim()
@@ -336,7 +408,6 @@ export function parseRecipePaste(raw: string): Recipe | null {
   const urlMatch = text.match(/https?:\/\/\S+/i)
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
 
-  // Title: first line, or text before first numbered step on a single line
   let title = lines[0]?.replace(/^#+\s*/, '') || 'Custom recipe'
   if (/^https?:/i.test(title) && lines[1]) title = lines[1]
   const inlineStep = title.match(/^(.*?)\s*(?:\.\s+)?(?=\d+[\.)]\s)/)
@@ -345,39 +416,120 @@ export function parseRecipePaste(raw: string): Recipe | null {
   }
   if (title.length > 80) title = title.slice(0, 77) + '…'
 
-  // Multi-line steps OR inline "1. … 2. …" on one line
-  let stepLines = lines.filter((l) => /^\d+[\).\]]\s+|^- |^\* /.test(l) || /^step\s*\d+/i.test(l))
-  if (stepLines.length === 0) {
-    const inline = text.match(/\d+[\.)]\s+[^0-9]+/g)
-    if (inline?.length) stepLines = inline.map((s) => s.trim())
-  }
-  const steps =
-    stepLines.length > 0
-      ? stepLines.map((l) => l.replace(/^\d+[\).\]]\s+|^[-*]\s+|^step\s*\d+:?\s*/i, '').trim())
-      : lines.slice(1, 6).length
-        ? lines.slice(1, 6)
-        : [
-            'Gather ingredients.',
-            'Cook per the linked recipe or your notes.',
-            'Taste and adjust; keep Annie’s plate mild if sharing.',
-          ]
-
-  // Naive ingredient sniff: lines with commas or "cup/tbsp/oz"
-  const ingLines = lines.filter(
-    (l) =>
-      /(\d+\s*(cup|tbsp|tsp|oz|g|lb|clove)|,)/i.test(l) &&
-      !/^http/i.test(l) &&
-      l !== title,
+  // Intro: prose lines before Ingredients / Steps / Equipment
+  const sectionBreak = lines.findIndex((l, i) =>
+    i > 0 && /^(ingredients?|steps?|directions?|method|equipment|you.?ll need|serve|variations?)\b/i.test(l),
   )
-  const ingredients =
-    ingLines.length > 0
-      ? ingLines.slice(0, 12).map((name) => ({ name: name.replace(/^- /, '') }))
-      : [{ name: 'See recipe notes', optional: true }]
+  const introLines = lines.slice(1, sectionBreak === -1 ? Math.min(lines.length, 4) : sectionBreak).filter(
+    (l) => !/^\d+[\.)]\s/.test(l) && !/^https?:/i.test(l) && !/^[-*•]/.test(l),
+  )
+  const intro =
+    introLines.join(' ').trim() ||
+    `Household cook notes for ${title}. Prefer what’s already in the kitchen; keep shared plates mild and put heat on the side for Drew.`
+
+  // Equipment block
+  const equipIdx = lines.findIndex((l) => /^(equipment|you.?ll need|tools)\b/i.test(l))
+  const equipment = []
+  if (equipIdx >= 0) {
+    for (let i = equipIdx + 1; i < lines.length; i++) {
+      const l = lines[i]
+      if (/^(ingredients?|steps?|directions?|method|serve|variations?)\b/i.test(l)) break
+      if (!l || /^https?:/i.test(l)) continue
+      const cleaned = l.replace(/^[-*•\d.\)]\s*/, '')
+      const parts = cleaned.split(/\s+[—–:]\s+|\s+-\s+/)
+      equipment.push({
+        name: parts[0].trim(),
+        purpose: parts[1]?.trim() || 'Used while cooking this recipe',
+      })
+    }
+  }
+  if (equipment.length === 0) {
+    equipment.push(
+      { name: 'Skillet or pot', purpose: 'Main cook vessel' },
+      { name: 'Knife + cutting board', purpose: 'Prep ingredients' },
+    )
+  }
+
+  // Ingredients
+  const ingHeader = lines.findIndex((l) => /^ingredients?\b/i.test(l))
+  let ingredients: Recipe['ingredients'] = []
+  if (ingHeader >= 0) {
+    for (let i = ingHeader + 1; i < lines.length; i++) {
+      const l = lines[i]
+      if (/^(steps?|directions?|method|equipment|serve|variations?)\b/i.test(l)) break
+      if (/^https?:/i.test(l) || !l) continue
+      if (/^\d+[\.)]\s/.test(l) && !/cup|tbsp|tsp|oz|lb|g\b/i.test(l)) break
+      ingredients.push(parseAmountAndName(l))
+    }
+  }
+  if (ingredients.length === 0) {
+    const ingLines = lines.filter(
+      (l) =>
+        /(\d+\s*(cup|tbsp|tsp|oz|g|lb|clove)|—|–)/i.test(l) &&
+        !/^http/i.test(l) &&
+        l !== title &&
+        !/^\d+[\.)]\s+[A-Z]/.test(l),
+    )
+    ingredients =
+      ingLines.length > 0
+        ? ingLines.slice(0, 16).map(parseAmountAndName)
+        : [{ name: 'See recipe notes / link', optional: true }]
+  }
+
+  // Steps
+  let rawSteps = lines.filter((l) => /^\d+[\).\]]\s+/.test(l) || /^step\s*\d+/i.test(l))
+  if (rawSteps.length === 0) {
+    const inline = text.match(/\d+[\.)]\s+[^0-9]+/g)
+    if (inline?.length) rawSteps = inline.map((s) => s.trim())
+  }
+  const dirIdx = lines.findIndex((l) => /^(steps?|directions?|method|instructions?)\b/i.test(l))
+  if (rawSteps.length === 0 && dirIdx >= 0) {
+    rawSteps = lines
+      .slice(dirIdx + 1)
+      .filter((l) => !/^(serve|variations?|tips?|notes?)\b/i.test(l) && l.length > 8)
+      .slice(0, 12)
+  }
+
+  const steps: CookStep[] =
+    rawSteps.length > 0
+      ? rawSteps.map((l) =>
+          enrichPastedStep(l.replace(/^\d+[\).\]]\s+|^step\s*\d+:?\s*/i, '').trim()),
+        )
+      : asCookSteps([
+          'Gather and measure ingredients from the list above.',
+          'Prep veg and protein (chop, pat dry, season).',
+          'Cook following the linked recipe or your notes — watch doneness, not just the clock.',
+          'Taste and adjust salt. Keep Annie’s plate mild; offer chili on the side for Drew if anyone wants heat.',
+          'Plate, serve, and stash leftovers for lunch if there’s extra.',
+        ])
+
+  // Serve / variations
+  const serveLine = lines.find((l) => /^serve[:\s]/i.test(l))
+  const serve = serveLine
+    ? serveLine.replace(/^serve[:\s]+/i, '').trim()
+    : 'Hot plates for two. Shared mild; optional heat on the side for Drew.'
+
+  const varIdx = lines.findIndex((l) => /^variations?\b/i.test(l))
+  const variations =
+    varIdx >= 0
+      ? lines
+          .slice(varIdx + 1)
+          .filter((l) => /^[-*•]/.test(l) || l.length > 4)
+          .slice(0, 6)
+          .map((l) => l.replace(/^[-*•]\s+/, ''))
+      : [
+          'Swap in whatever protein/veg is already in the fridge.',
+          'Spicy toppings stay optional and per-bowl for Drew — never in the shared pot.',
+        ]
+
+  const servingsMatch = text.match(/serves?\s*[:\-]?\s*(\d(?:\s*[-–]\s*\d)?)/i)
+  const onePot = /one[-\s]?pot|one[-\s]?pan/i.test(text)
 
   const minutesMatches = [...text.matchAll(/(\d+)\s*(min|minutes|minute)/gi)]
   const minutes = minutesMatches.length
     ? Math.max(...minutesMatches.map((m) => Number(m[1])))
-    : 30
+    : Math.max(20, steps.reduce((sum, s) => sum + (s.minutes ?? 3), 0))
+
   const key = `custom-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-${Date.now().toString(36).slice(-4)}`
 
   return {
@@ -387,16 +539,22 @@ export function parseRecipePaste(raw: string): Recipe | null {
     notes: urlMatch
       ? `From Yaobert / link: ${urlMatch[0]}`
       : 'Added via Yaobert from your notes.',
+    intro,
+    servings: servingsMatch ? servingsMatch[1] : '2',
+    onePot,
+    equipment,
     ingredients,
     steps,
+    serve,
+    variations,
     minutes,
     priority: 60,
-    heat: /spicy|chili|hot/i.test(text) ? 'optional-side' : 'none',
+    heat: /spicy|chili|hot sauce|cholula/i.test(text) ? 'optional-side' : 'none',
     style: /pasta|noodle/i.test(text)
       ? 'pasta'
       : /taco|quesadilla|salsa|mexican/i.test(text)
         ? 'mexican'
-        : /stir.?fry|soy|rice|tofu|ramen|udon|asian/i.test(text)
+        : /stir.?fry|soy|rice|tofu|ramen|udon|asian|soup|meatball/i.test(text)
           ? 'asian'
           : /sandwich|bagel/i.test(text)
             ? 'sandwich'

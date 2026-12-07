@@ -15,6 +15,7 @@ type Props = {
   onShiftWeek: (delta: number) => void
   onSaveMeal: (meal: PlannedMeal) => void
   onClearMeal: (id: string) => void
+  onOpenRecipe?: (id: string) => void
 }
 
 export function CalendarView({
@@ -23,6 +24,7 @@ export function CalendarView({
   onShiftWeek,
   onSaveMeal,
   onClearMeal,
+  onOpenRecipe,
 }: Props) {
   const days = weekDays(weekStart)
   const gaps = shoppingGaps(plan)
@@ -175,17 +177,16 @@ export function CalendarView({
                           {meal.needsShopping.filter((n) => !/\(optional\)/i.test(n)).join(', ')}
                         </p>
                       )}
-                    {meal.steps && meal.steps.length > 0 && (
-                      <details>
-                        <summary>Steps</summary>
-                        <ol className="steps-list">
-                          {meal.steps.map((s, i) => (
-                            <li key={i}>{s}</li>
-                          ))}
-                        </ol>
-                      </details>
-                    )}
                     <div className="form-actions">
+                      {meal.recipeId && (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => onOpenRecipe?.(meal.recipeId!)}
+                        >
+                          Open recipe
+                        </button>
+                      )}
                       <button type="button" className="btn" onClick={() => setEditing(meal)}>
                         Edit
                       </button>

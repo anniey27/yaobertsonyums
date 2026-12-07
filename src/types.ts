@@ -66,17 +66,47 @@ export type SlotKind = 'meal' | 'tbd' | 'dine-out'
 
 export type RecipeIngredient = {
   name: string
+  amount?: string
   inventoryId?: string
   optional?: boolean
+}
+
+export type IngredientGroup = {
+  heading: string
+  items: RecipeIngredient[]
+}
+
+export type RecipeEquipmentNeed = {
+  name: string
+  purpose: string
+}
+
+/** One cook-mode step with timing, tips, and doneness checks. */
+export type CookStep = {
+  instruction: string
+  minutes?: number
+  tip?: string
+  why?: string
+  doneness?: string
 }
 
 export type Recipe = {
   id: string
   key: string
   title: string
+  /** Short card blurb on Plan */
   notes: string
+  /** Full intro for the dedicated recipe page */
+  intro?: string
+  servings?: string
+  onePot?: boolean
+  equipment?: RecipeEquipmentNeed[]
   ingredients: RecipeIngredient[]
-  steps: string[]
+  /** Grouped display; scoring still uses flat `ingredients` */
+  ingredientGroups?: IngredientGroup[]
+  steps: CookStep[]
+  serve?: string
+  variations?: string[]
   minutes: number
   priority: number
   heat: HeatLevel
