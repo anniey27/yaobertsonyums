@@ -48,7 +48,13 @@ export function RecipeView({ recipe, onBack, onFavorite, isFavorite, onAssign }:
         <p className="recipe-intro">{r.intro || r.notes}</p>
         <div className="recipe-meta-row">
           <span className="soft-tag">~{r.minutes} min total</span>
-          {r.servings && <span className="soft-tag">{r.servings}</span>}
+          {r.servings && (
+            <span className="soft-tag">
+              {/serve|plate|bowl|people|person/i.test(r.servings)
+                ? r.servings
+                : `Serves ${r.servings}`}
+            </span>
+          )}
           {r.onePot && <span className="soft-tag">One-pot / one-pan friendly</span>}
           {r.heat === 'optional-side' && (
             <span className="soft-tag cook-tag">Mild shared · heat on the side for Drew</span>

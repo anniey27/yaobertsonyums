@@ -1403,8 +1403,13 @@ textarea {
   top: 0;
   z-index: 5;
   padding: 0.65rem 0;
-  background: linear-gradient(180deg, rgba(250, 243, 245, 0.98), rgba(250, 243, 245, 0.9));
+  background: linear-gradient(
+    180deg,
+    rgba(232, 240, 247, 0.97),
+    rgba(250, 243, 245, 0.92)
+  );
   backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(74, 127, 160, 0.12);
 }
 
 /* No chalky white buttons on the recipe page */
