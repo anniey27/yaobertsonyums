@@ -334,6 +334,34 @@ function leftoverOptions(inventory: InventoryItem[]): RankedMealOption[] {
 
 export const OPTIONS_BATCH = 6
 
+/**
+ * True when every required inventory-linked ingredient is still on hand.
+ * Used to drop meal cards after Manual dinner / Assign consumes those items.
+ */
+export function optionUsesAvailableInventory(
+  option: Pick<Recipe, 'ingredients'>,
+  inventory: InventoryItem[],
+): boolean {
+  const invIds = availableIds(inventory)
+  const names = inventoryNameSet(inventory)
+  const required = option.ingredients.filter((i) => !i.optional)
+  if (required.length === 0) return true
+  // Must still have at least one required item, and no inventory-linked required item may be gone
+  let haveLinked = 0
+  let linkedRequired = 0
+  for (const ing of required) {
+    if (ing.inventoryId) {
+      linkedRequired += 1
+      if (!invIds.has(ing.inventoryId)) return false
+      haveLinked += 1
+    } else if (ingredientInInventory(ing, invIds, names)) {
+      haveLinked += 1
+    }
+  }
+  if (linkedRequired > 0) return true
+  return haveLinked > 0 || required.every((i) => ingredientInInventory(i, invIds, names))
+}
+
 export function listMealOptions(
   inventory: InventoryItem[],
   prefs?: PreferenceProfile,

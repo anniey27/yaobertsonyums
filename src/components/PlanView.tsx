@@ -9,6 +9,7 @@ import {
   makeNeedToBuyItem,
   nextOptionsBatch,
   OPTIONS_BATCH,
+  optionUsesAvailableInventory,
   reservationsByItemId,
   type RankedMealOption,
 } from '../lib/meals'
@@ -93,24 +94,17 @@ export function PlanView({
   const [refreshRound, setRefreshRound] = useState(0)
   const [refreshNote, setRefreshNote] = useState<string | null>(null)
   const seededRef = useRef(false)
+  const freeInvKeyRef = useRef('')
 
   const declinedSet = useMemo(() => new Set(declinedIds), [declinedIds])
-
-  // Initial batch — append-only after that (Refresh / Decline)
-  useEffect(() => {
-    if (seededRef.current) return
-    if (pool.length === 0) return
-    seededRef.current = true
-    setActiveIds(pool.slice(0, OPTIONS_BATCH).map((o) => o.id))
-  }, [pool])
-
-  // If inventory grows and we have empty list (all declined), allow reseed from new pool items
-  useEffect(() => {
-    if (!seededRef.current) return
-    if (activeIds.length > 0) return
-    const next = pool.filter((o) => !declinedSet.has(o.id)).slice(0, OPTIONS_BATCH)
-    if (next.length) setActiveIds(next.map((o) => o.id))
-  }, [pool, activeIds.length, declinedSet])
+  const freeInvKey = useMemo(
+    () =>
+      freeInventory
+        .map((i) => i.id)
+        .sort()
+        .join('|'),
+    [freeInventory],
+  )
 
   const optionById = useMemo(() => {
     const map = new Map<string, RankedMealOption>()
@@ -119,9 +113,75 @@ export function PlanView({
     return map
   }, [pool, stretchPool])
 
+  function pickFreshBatch(
+    fromPool: RankedMealOption[],
+    blocked: Set<string>,
+    count: number,
+  ): RankedMealOption[] {
+    return fromPool
+      .filter(
+        (o) =>
+          !blocked.has(o.id) &&
+          !declinedSet.has(o.id) &&
+          optionUsesAvailableInventory(o, freeInventory),
+      )
+      .slice(0, count)
+  }
+
+  // Initial batch
+  useEffect(() => {
+    if (seededRef.current) return
+    if (pool.length === 0) return
+    seededRef.current = true
+    freeInvKeyRef.current = freeInvKey
+    setActiveIds(pool.slice(0, OPTIONS_BATCH).map((o) => o.id))
+  }, [pool, freeInvKey])
+
+  // When kitchen composition changes (consume on assign / manual dinner), drop depleted
+  // recipes and refill from remaining free inventory.
+  useEffect(() => {
+    if (!seededRef.current) return
+    if (freeInvKeyRef.current === freeInvKey) return
+    const prev = freeInvKeyRef.current
+    freeInvKeyRef.current = freeInvKey
+    if (!prev) return
+
+    setActiveIds((ids) => {
+      const kept = ids.filter((id) => {
+        const opt = optionById.get(id)
+        return !!opt && optionUsesAvailableInventory(opt, freeInventory)
+      })
+      const blocked = new Set([...kept, ...declinedIds])
+      const fill = pickFreshBatch(pool, blocked, Math.max(0, OPTIONS_BATCH - kept.length))
+      for (const o of fill) blocked.add(o.id)
+      let next = [...kept, ...fill.map((o) => o.id)]
+      if (next.length < OPTIONS_BATCH) {
+        const stretchFill = pickFreshBatch(stretchPool, blocked, OPTIONS_BATCH - next.length)
+        next = [...next, ...stretchFill.map((o) => o.id)]
+      }
+      return next
+    })
+    setRefreshNote('Updated meal options for what’s left in the kitchen.')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freeInvKey, freeInventory, pool, stretchPool, optionById, declinedIds])
+
+  // If list emptied (all declined / depleted), reseed from new pool
+  useEffect(() => {
+    if (!seededRef.current) return
+    if (activeIds.length > 0) return
+    const next = pickFreshBatch(pool, new Set(), OPTIONS_BATCH)
+    if (next.length) setActiveIds(next.map((o) => o.id))
+  }, [pool, activeIds.length, declinedSet, freeInventory])
+
   const shownOptions = useMemo(
-    () => activeIds.map((id) => optionById.get(id)).filter((o): o is RankedMealOption => !!o),
-    [activeIds, optionById],
+    () =>
+      activeIds
+        .map((id) => optionById.get(id))
+        .filter(
+          (o): o is RankedMealOption =>
+            !!o && optionUsesAvailableInventory(o, freeInventory),
+        ),
+    [activeIds, optionById, freeInventory],
   )
 
   const favoriteOptions = shownOptions.filter(
@@ -374,30 +434,22 @@ export function PlanView({
     setRefreshNote(null)
   }
 
-  function refreshMore() {
+  function refreshOptions() {
+    // Replace the list from remaining free inventory (don’t keep depleted recipes)
     const nextRound = refreshRound + 1
-    // Prefer unused strict pool, then stretch (more recipes that need a grocery or two), then improv
-    const { added: fromStrict, improvised: noneYet } = nextOptionsBatch(
-      pool,
-      freeInventory,
-      activeIds,
-      declinedSet,
-      nextRound,
-      OPTIONS_BATCH,
-    )
-    void noneYet
-    let added = fromStrict
+    const blocked = new Set<string>(declinedIds)
+    let added = pickFreshBatch(pool, blocked, OPTIONS_BATCH)
+    for (const a of added) blocked.add(a.id)
     if (added.length < OPTIONS_BATCH) {
-      const need = OPTIONS_BATCH - added.length
-      const blocked = new Set([...activeIds, ...declinedIds, ...added.map((a) => a.id)])
-      const stretchExtras = stretchPool.filter((o) => !blocked.has(o.id)).slice(0, need)
+      const stretchExtras = pickFreshBatch(stretchPool, blocked, OPTIONS_BATCH - added.length)
       added = [...added, ...stretchExtras]
+      for (const a of stretchExtras) blocked.add(a.id)
     }
     if (added.length < OPTIONS_BATCH) {
       const more = nextOptionsBatch(
         [],
         freeInventory,
-        [...activeIds, ...added.map((a) => a.id)],
+        [...blocked],
         declinedSet,
         nextRound,
         OPTIONS_BATCH - added.length,
@@ -409,14 +461,18 @@ export function PlanView({
     }
 
     if (added.length === 0) {
-      setRefreshNote('No more new ideas right now — decline a few, add groceries, or ask Yaobert for a recipe.')
+      setRefreshNote('No ideas from what’s left — decline fewer, add groceries, or ask Yaobert.')
+      setActiveIds([])
       return
     }
 
     setRefreshRound(nextRound)
-    setActiveIds((ids) => [...ids, ...added.map((a) => a.id)])
+    setActiveIds(added.map((a) => a.id))
     setFilter('all')
-    setRefreshNote(`Added ${added.length} more option${added.length === 1 ? '' : 's'} — scroll to see them.`)
+    setRefreshNote(
+      `Refreshed ${added.length} option${added.length === 1 ? '' : 's'} from what’s left in the kitchen.`,
+    )
+    seededRef.current = true
   }
 
   const remainingInPool = pool.filter((o) => !activeIds.includes(o.id) && !declinedSet.has(o.id)).length
@@ -483,10 +539,10 @@ export function PlanView({
           <button
             type="button"
             className="btn refresh-btn"
-            onClick={refreshMore}
-            title="Add more meal options without clearing the list"
+            onClick={refreshOptions}
+            title="Refresh meal options from what’s left in the kitchen"
           >
-            Add more
+            Refresh
           </button>
         </div>
 
@@ -622,15 +678,15 @@ export function PlanView({
           {visibleOptions.length === 0 && (
             <p className="empty-day">
               {filter === 'all'
-                ? 'No options on the list — tap Add more, or ask Yaobert for a recipe.'
-                : 'Nothing in this filter — try All, or Add more.'}
+                ? 'No options on the list — tap Refresh, or ask Yaobert for a recipe.'
+                : 'Nothing in this filter — try All, or Refresh.'}
             </p>
           )}
         </div>
 
         <div className="refresh-footer">
-          <button type="button" className="btn btn-primary refresh-btn" onClick={refreshMore}>
-            Add more
+          <button type="button" className="btn btn-primary refresh-btn" onClick={refreshOptions}>
+            Refresh
           </button>
         </div>
 
