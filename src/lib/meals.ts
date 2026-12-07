@@ -89,11 +89,15 @@ export function inventoryAvailableForPlanning(
 /** Half / splash / partial — stay in kitchen; full packs are removed on assign. */
 export function isPartialIngredientUse(ing: Pick<RecipeIngredient, 'amount' | 'optional'>): boolean {
   if (ing.optional) return true
-  const amount = ing.amount?.toLowerCase() ?? ''
+  const amount = (ing.amount ?? '').toLowerCase().trim()
   if (!amount) return false
-  return /half|½|1\s*\/\s*2|partial|splash|dash|pinch|drizzle|to taste|few |some |knob|pat of|teaspoon|tsp\b|1 tsp|1 teaspoon/.test(
-    amount,
-  )
+  if (/partial|splash|dash|pinch|drizzle|to taste|\bknob\b|pat of/.test(amount)) return true
+  // tsp-scale seasonings — not a pantry clear-out
+  if (/\b\d+\s*(tsp|teaspoons?)\b/.test(amount) && !/\b(tbsp|tablespoons?|cup)/.test(amount)) return true
+  // "½ onion" / "half a head" — but not "1½ cups" or "1–1½ cups"
+  if (/\d\s*½|\d½|\d\s*-\s*\d|\d\s*–\s*\d/.test(amount)) return false
+  if (/(?:^|[^\d])(?:½|1\s*\/\s*2|half)\b/.test(amount)) return true
+  return false
 }
 
 export type ConsumeResult = {
