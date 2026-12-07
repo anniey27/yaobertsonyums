@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
+import { CalendarView } from './components/CalendarView'
 import { InventoryView } from './components/InventoryView'
 import { PlanView } from './components/PlanView'
 import { PreferencesView } from './components/PreferencesView'
 import { YaobertChat } from './components/YaobertChat'
 import { useHousehold } from './hooks/useHousehold'
 
-type Tab = 'inventory' | 'plan' | 'prefs'
+type Tab = 'inventory' | 'plan' | 'calendar' | 'prefs'
 
 const TABS: { id: Tab; label: string; short: string }[] = [
   { id: 'inventory', label: 'Kitchen', short: 'Kitchen' },
   { id: 'plan', label: 'Plan', short: 'Plan' },
+  { id: 'calendar', label: 'Calendar', short: 'Cal' },
   { id: 'prefs', label: 'Us', short: 'Us' },
 ]
 
@@ -68,12 +70,21 @@ export default function App() {
             recipes={state.recipes}
             favorites={state.favorites}
             leftovers={state.leftovers}
-            onShiftWeek={household.shiftWeek}
             onSaveMeal={household.setMeal}
-            onClearMeal={household.clearMeal}
             onToggleFavorite={household.toggleFavorite}
             onLogLeftover={household.logLeftover}
             onRemoveLeftover={household.removeLeftover}
+            onGoToCalendar={() => setTab('calendar')}
+          />
+        )}
+
+        {tab === 'calendar' && (
+          <CalendarView
+            weekStart={state.weekStart}
+            plan={state.weekPlan}
+            onShiftWeek={household.shiftWeek}
+            onSaveMeal={household.setMeal}
+            onClearMeal={household.clearMeal}
           />
         )}
 
