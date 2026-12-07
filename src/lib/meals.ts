@@ -96,7 +96,7 @@ export function isPartialIngredientUse(ing: Pick<RecipeIngredient, 'amount' | 'o
   if (/\b\d+\s*(tsp|teaspoons?)\b/.test(amount) && !/\b(tbsp|tablespoons?|cup)/.test(amount)) return true
   // "½ onion" / "half a head" — but not "1½ cups" or "1–1½ cups"
   if (/\d\s*½|\d½|\d\s*-\s*\d|\d\s*–\s*\d/.test(amount)) return false
-  if (/(?:^|[^\d])(?:½|1\s*\/\s*2|half)\b/.test(amount)) return true
+  if (/(?:^|[^0-9])(?:½|1\s*\/\s*2|half)(?=\s|,|$)/.test(amount)) return true
   return false
 }
 
