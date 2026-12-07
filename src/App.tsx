@@ -92,9 +92,19 @@ export default function App() {
         )}
       </main>
 
-      <button type="button" className="yaobert-fab" onClick={() => setYaobertOpen(true)}>
-        <span className="yaobert-fab-name">Yaobert</span>
-        <span className="yaobert-fab-hint">Ask the kitchen</span>
+      <button
+        type="button"
+        className="yaobert-fab"
+        onClick={() => setYaobertOpen(true)}
+        aria-label="Open Yaobert"
+        title="Yaobert"
+      >
+        <svg className="yaobert-fab-icon" viewBox="0 0 32 32" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M8 10.5c0-3.6 3.6-6.5 8-6.5s8 2.9 8 6.5c0 2.2-1.3 4.1-3.3 5.3-.4.2-.7.6-.7 1.1v1.1c0 .6-.5 1.1-1.1 1.1h-5.8c-.6 0-1.1-.5-1.1-1.1v-1.1c0-.5-.3-.9-.7-1.1C9.3 14.6 8 12.7 8 10.5zm4.2 11.2h7.6c.7 0 1.2.6 1.1 1.3-.3 2.2-2.4 3.9-5 3.9s-4.6-1.7-5-3.9c-.1-.7.4-1.3 1.3-1.3z"
+          />
+        </svg>
       </button>
 
       <YaobertChat
