@@ -845,18 +845,20 @@ textarea {
   color: #7a3f12;
 }
 
+.heart-btn,
 .star-btn {
   border: none;
   background: transparent;
-  font-size: 1.25rem;
+  font-size: 1.35rem;
   line-height: 1;
   padding: 0.2rem 0.35rem;
   color: var(--muted);
   min-height: 40px;
 }
 
+.heart-btn.on,
 .star-btn.on {
-  color: var(--honey);
+  color: var(--paprika);
 }
 
 .missing-line {
@@ -1213,12 +1215,9 @@ textarea {
   }
 
   .decline-btn {
-    min-width: 40px;
-    padding: 0.35rem 0.55rem;
-  }
-
-  .decline-btn .decline-label {
-    display: none;
+    min-height: 40px;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.88rem;
   }
 
   .refresh-footer {
@@ -1239,17 +1238,32 @@ textarea {
   .nav-tabs-bottom button {
     display: grid;
     place-items: center;
+    gap: 0.1rem;
     width: 100%;
     border-radius: 14px;
     padding: 0.55rem 0.2rem;
     font-size: 0.82rem;
     font-weight: 600;
+    min-height: 48px;
   }
 
-  .nav-tabs-bottom .nav-short {
-    display: inline;
+  .nav-tabs-bottom .nav-icon {
+    display: block;
   }
 
+  .nav-tabs-bottom .nav-label-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .nav-tabs-bottom .nav-short,
   .nav-tabs-bottom .nav-full {
     display: none;
   }

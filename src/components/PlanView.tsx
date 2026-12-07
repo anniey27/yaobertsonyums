@@ -328,7 +328,7 @@ export function PlanView({
                   className="soft-tag cook-tag"
                   onClick={() => openAssign(f)}
                 >
-                  ★ {f.title}
+                  ♥ {f.title}
                 </button>
               ))}
             </div>
@@ -345,21 +345,19 @@ export function PlanView({
                   <div className="option-top-actions">
                     <button
                       type="button"
-                      className={`star-btn ${isFav ? 'on' : ''}`}
-                      aria-label={isFav ? 'Unfavorite' : 'Favorite'}
+                      className={`heart-btn ${isFav ? 'on' : ''}`}
+                      aria-label={isFav ? 'Remove favorite' : 'Favorite'}
                       onClick={() => onToggleFavorite(opt.id)}
                     >
-                      {isFav ? '★' : '☆'}
+                      <span aria-hidden="true">{isFav ? '♥' : '♡'}</span>
                     </button>
                     <button
                       type="button"
                       className="btn btn-ghost decline-btn"
                       onClick={() => declineOption(opt.id)}
                       title="Remove this option from the list"
-                      aria-label="Decline this option"
                     >
-                      <span aria-hidden="true">✕</span>
-                      <span className="decline-label">Decline</span>
+                      Decline
                     </button>
                   </div>
                 </div>

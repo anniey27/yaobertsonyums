@@ -27,11 +27,11 @@ export function RecipeView({ recipe, onBack, onFavorite, isFavorite, onAssign }:
           {onFavorite && (
             <button
               type="button"
-              className={`star-btn ${isFavorite ? 'on' : ''}`}
-              aria-label={isFavorite ? 'Unfavorite' : 'Favorite'}
+              className={`heart-btn ${isFavorite ? 'on' : ''}`}
+              aria-label={isFavorite ? 'Remove favorite' : 'Favorite'}
               onClick={onFavorite}
             >
-              {isFavorite ? '★' : '☆'}
+              <span aria-hidden="true">{isFavorite ? '♥' : '♡'}</span>
             </button>
           )}
           {onAssign && (

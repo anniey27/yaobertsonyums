@@ -11,12 +11,58 @@ import { parseRecipeHash, recipeHref } from './lib/recipeFormat'
 
 type Tab = 'inventory' | 'plan' | 'calendar' | 'prefs'
 
-const TABS: { id: Tab; label: string; short: string }[] = [
-  { id: 'inventory', label: 'Kitchen', short: 'Kitchen' },
-  { id: 'plan', label: 'Plan', short: 'Plan' },
-  { id: 'calendar', label: 'Calendar', short: 'Cal' },
-  { id: 'prefs', label: 'Us', short: 'Us' },
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'inventory', label: 'Kitchen' },
+  { id: 'plan', label: 'Plan' },
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'prefs', label: 'Us' },
 ]
+
+function TabIcon({ id }: { id: Tab }) {
+  const common = {
+    viewBox: '0 0 24 24',
+    width: 22,
+    height: 22,
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.85,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true as const,
+    className: 'nav-icon',
+  }
+  switch (id) {
+    case 'inventory':
+      return (
+        <svg {...common}>
+          <path d="M4 8h16v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Z" />
+          <path d="M8 8V6a4 4 0 0 1 8 0v2" />
+        </svg>
+      )
+    case 'plan':
+      return (
+        <svg {...common}>
+          <path d="M4 5h16v14H4z" />
+          <path d="M8 9h8M8 13h5" />
+        </svg>
+      )
+    case 'calendar':
+      return (
+        <svg {...common}>
+          <rect x="3.5" y="5" width="17" height="15" rx="2" />
+          <path d="M8 3.5v3M16 3.5v3M3.5 10h17" />
+        </svg>
+      )
+    case 'prefs':
+      return (
+        <svg {...common}>
+          <circle cx="9" cy="9" r="3" />
+          <circle cx="16" cy="14" r="2.5" />
+          <path d="M4 19c1.2-2.4 3-3.6 5-3.6s3.8 1.2 5 3.6" />
+        </svg>
+      )
+  }
+}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('plan')
@@ -233,9 +279,11 @@ export default function App() {
             type="button"
             className={tab === t.id ? 'active' : ''}
             onClick={() => setTab(t.id)}
+            aria-label={t.label}
+            title={t.label}
           >
-            <span className="nav-short">{t.short}</span>
-            <span className="nav-full">{t.label}</span>
+            <TabIcon id={t.id} />
+            <span className="nav-label-sr">{t.label}</span>
           </button>
         ))}
       </nav>
