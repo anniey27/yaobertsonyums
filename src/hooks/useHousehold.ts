@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import { createSeedState } from '../data/seed'
 import { mondayOf } from '../lib/dates'
-import { normalizeMeal, suggestTurkeyLunch, suggestWeek } from '../lib/meals'
+import { normalizeMeal } from '../lib/meals'
 import { loadState, resetToSeed, saveState } from '../lib/storage'
 import type {
   AppState,
   EquipmentItem,
   InventoryItem,
+  LeftoverLog,
+  MealType,
   PlannedMeal,
   PreferenceProfile,
+  Recipe,
   Staple,
 } from '../types'
 
@@ -42,8 +45,28 @@ export function useHousehold() {
       quantity: item.quantity,
       urgency: item.urgency,
       notes: item.notes,
+      isLeftover: item.isLeftover,
+      leftoverFromMeal: item.leftoverFromMeal,
+      leftoverFromDay: item.leftoverFromDay,
     }
     update((prev) => ({ ...prev, inventory: [next, ...prev.inventory] }))
+    return next
+  }
+
+  function addItems(items: Array<Omit<InventoryItem, 'id' | 'addedAt'> & { id?: string }>) {
+    const stamped = items.map((item) => ({
+      id: item.id ?? uid('item'),
+      addedAt: new Date().toISOString().slice(0, 10),
+      name: item.name,
+      location: item.location,
+      quantity: item.quantity,
+      urgency: item.urgency,
+      notes: item.notes,
+      isLeftover: item.isLeftover,
+      leftoverFromMeal: item.leftoverFromMeal,
+      leftoverFromDay: item.leftoverFromDay,
+    }))
+    update((prev) => ({ ...prev, inventory: [...stamped, ...prev.inventory] }))
   }
 
   function editItem(id: string, patch: Partial<InventoryItem>) {
@@ -57,6 +80,7 @@ export function useHousehold() {
     update((prev) => ({
       ...prev,
       inventory: prev.inventory.filter((i) => i.id !== id),
+      leftovers: prev.leftovers.filter((l) => l.inventoryItemId !== id),
     }))
   }
 
@@ -88,17 +112,86 @@ export function useHousehold() {
     }))
   }
 
+  function addRecipe(recipe: Recipe) {
+    update((prev) => ({
+      ...prev,
+      recipes: [recipe, ...prev.recipes.filter((r) => r.key !== recipe.key && r.id !== recipe.id)],
+    }))
+  }
+
+  function toggleFavorite(recipeId: string) {
+    update((prev) => {
+      const has = prev.favorites.includes(recipeId)
+      return {
+        ...prev,
+        favorites: has ? prev.favorites.filter((id) => id !== recipeId) : [...prev.favorites, recipeId],
+      }
+    })
+  }
+
+  function logLeftover(input: {
+    name: string
+    fromMealTitle?: string
+    fromDay?: string
+    quantity?: string
+    notes?: string
+    suggestedFor?: MealType | 'either'
+  }) {
+    const inventoryItem: InventoryItem = {
+      id: uid('leftover'),
+      name: input.name.startsWith('Leftover') ? input.name : `Leftover ${input.name}`,
+      location: 'fridge',
+      quantity: input.quantity ?? 'leftovers',
+      urgency: 'use-soon',
+      notes: input.notes,
+      addedAt: new Date().toISOString().slice(0, 10),
+      isLeftover: true,
+      leftoverFromMeal: input.fromMealTitle,
+      leftoverFromDay: input.fromDay,
+    }
+    const log: LeftoverLog = {
+      id: uid('lo'),
+      name: input.name,
+      fromMealTitle: input.fromMealTitle,
+      fromDay: input.fromDay,
+      quantity: input.quantity ?? 'leftovers',
+      notes: input.notes,
+      inventoryItemId: inventoryItem.id,
+      createdAt: inventoryItem.addedAt,
+      suggestedFor: input.suggestedFor ?? 'either',
+    }
+    update((prev) => ({
+      ...prev,
+      inventory: [inventoryItem, ...prev.inventory],
+      leftovers: [log, ...prev.leftovers],
+    }))
+    return log
+  }
+
+  function removeLeftover(id: string) {
+    update((prev) => {
+      const lo = prev.leftovers.find((l) => l.id === id)
+      return {
+        ...prev,
+        leftovers: prev.leftovers.filter((l) => l.id !== id),
+        inventory: lo?.inventoryItemId
+          ? prev.inventory.filter((i) => i.id !== lo.inventoryItemId)
+          : prev.inventory,
+      }
+    })
+  }
+
   function setMeal(meal: PlannedMeal) {
     const normalized = normalizeMeal(meal)
     update((prev) => {
       const others = prev.weekPlan.filter((m) => m.id !== normalized.id)
-      // Also replace same day+type+person slot if id differs
       const filtered = others.filter(
         (m) =>
           !(
             m.day === normalized.day &&
             m.mealType === normalized.mealType &&
-            m.forWhom === normalized.forWhom
+            m.forWhom === normalized.forWhom &&
+            m.slotKind === normalized.slotKind
           ),
       )
       return {
@@ -120,29 +213,6 @@ export function useHousehold() {
     }))
   }
 
-  function generateWeek(replaceAll = true) {
-    update((prev) => {
-      const weekStart = prev.weekStart || mondayOf(new Date())
-      const lunches = prev.weekPlan.filter((m) => (m.mealType ?? 'dinner') === 'lunch')
-      const existingDinners = replaceAll
-        ? []
-        : prev.weekPlan.filter((m) => (m.mealType ?? 'dinner') === 'dinner')
-      const dinners = suggestWeek(prev.inventory, weekStart, existingDinners)
-      let weekPlan = [...dinners, ...lunches]
-      const turkeyLunch = suggestTurkeyLunch(prev.inventory, weekStart, weekPlan)
-      if (turkeyLunch) weekPlan = [...weekPlan, turkeyLunch]
-      return { ...prev, weekStart, weekPlan }
-    })
-  }
-
-  function addDrewTurkeyLunch() {
-    update((prev) => {
-      const lunch = suggestTurkeyLunch(prev.inventory, prev.weekStart, prev.weekPlan)
-      if (!lunch) return prev
-      return { ...prev, weekPlan: [...prev.weekPlan, lunch] }
-    })
-  }
-
   function shiftWeek(deltaWeeks: number) {
     update((prev) => {
       const [y, m, d] = prev.weekStart.split('-').map(Number)
@@ -161,6 +231,7 @@ export function useHousehold() {
     state: state ?? createSeedState(),
     ready,
     addItem,
+    addItems,
     editItem,
     removeItem,
     setPreferences,
@@ -168,10 +239,12 @@ export function useHousehold() {
     removeStaple,
     addEquipment,
     removeEquipment,
+    addRecipe,
+    toggleFavorite,
+    logLeftover,
+    removeLeftover,
     setMeal,
     clearMeal,
-    generateWeek,
-    addDrewTurkeyLunch,
     shiftWeek,
     reset,
   }

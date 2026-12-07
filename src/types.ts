@@ -9,7 +9,11 @@ export type InventoryItem = {
   quantity: string
   urgency: Urgency
   notes?: string
-  addedAt: string // ISO date
+  addedAt: string
+  /** If this inventory row is a leftover */
+  isLeftover?: boolean
+  leftoverFromMeal?: string
+  leftoverFromDay?: string
 }
 
 export type PersonPrefs = {
@@ -23,14 +27,20 @@ export type PersonPrefs = {
 export type PreferenceProfile = {
   annie: PersonPrefs
   drew: PersonPrefs
-  /** Shared household likes / cooking style */
   shared: string
   dietary: string
   avoid: string
   notes: string
 }
 
-export type StapleCategory = 'sauce' | 'seasoning' | 'oil' | 'sweetener' | 'stock' | 'condiment' | 'other'
+export type StapleCategory =
+  | 'sauce'
+  | 'seasoning'
+  | 'oil'
+  | 'sweetener'
+  | 'stock'
+  | 'condiment'
+  | 'other'
 
 export type Staple = {
   id: string
@@ -47,16 +57,63 @@ export type EquipmentItem = {
 
 export type MealType = 'dinner' | 'lunch'
 export type MealFor = 'both' | 'annie' | 'drew'
+export type CookBy = 'annie' | 'drew' | 'both' | 'either'
+export type HeatLevel = 'none' | 'optional-side' | 'spicy'
+export type MealStyle = 'asian' | 'pasta' | 'mexican' | 'sandwich' | 'easy' | 'other'
+
+/** Planned slot kind: cook something, TBD, or dine out */
+export type SlotKind = 'meal' | 'tbd' | 'dine-out'
+
+export type RecipeIngredient = {
+  name: string
+  inventoryId?: string
+  optional?: boolean
+}
+
+export type Recipe = {
+  id: string
+  key: string
+  title: string
+  notes: string
+  ingredients: RecipeIngredient[]
+  steps: string[]
+  minutes: number
+  priority: number
+  heat: HeatLevel
+  style: MealStyle
+  mealType?: MealType
+  forWhom?: MealFor
+  source?: string
+  createdAt?: string
+}
 
 export type PlannedMeal = {
   id: string
-  day: string // YYYY-MM-DD
+  day: string
   mealType: MealType
   forWhom: MealFor
+  cookedBy: CookBy
   title: string
   notes: string
   usesItemIds: string[]
   needsShopping: string[]
+  ideaKey?: string
+  recipeId?: string
+  slotKind: SlotKind
+  minutes?: number
+  steps?: string[]
+}
+
+export type LeftoverLog = {
+  id: string
+  name: string
+  fromMealTitle?: string
+  fromDay?: string
+  quantity: string
+  notes?: string
+  inventoryItemId?: string
+  createdAt: string
+  suggestedFor?: MealType | 'either'
 }
 
 export type AppState = {
@@ -64,7 +121,10 @@ export type AppState = {
   preferences: PreferenceProfile
   staples: Staple[]
   equipment: EquipmentItem[]
+  recipes: Recipe[]
+  favorites: string[]
+  leftovers: LeftoverLog[]
   weekPlan: PlannedMeal[]
-  weekStart: string // YYYY-MM-DD Monday
+  weekStart: string
   seedVersion: number
 }

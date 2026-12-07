@@ -1,6 +1,8 @@
 # Yums
 
-Shared dinner-planning for Annie and her partner — inventory, tastes & staples, and a weekly plan that leans on what’s already in the kitchen.
+Shared dinner-planning for Annie & Drew — inventory, tastes & gear, and a weekly plan that leans on what’s already in the kitchen.
+
+Mobile-friendly website for Chrome + Safari (phone-first). Light PWA / Add to Home Screen supported. Not a native app.
 
 ## Run locally
 
@@ -9,14 +11,16 @@ npm install
 npm run dev
 ```
 
-Then open the URL Vite prints (usually `http://localhost:5173`).
+Then open the URL Vite prints (usually `http://localhost:5173`). On a phone, use your machine’s LAN IP or a tunnel; HTTPS helps Add to Home Screen on iOS.
 
 ## What’s included (v1)
 
-- **Inventory** — fridge / freezer / pantry with urgency (`use-soon`, `this-week`, `fine`, `staple`), add/edit/filter, days-since-added
-- **Week plan** — suggest mild shared dinners from on-hand food (Annie hates spicy; optional heat for Drew), dinner/lunch labels, shopping-gap list
-- **Tastes & gear** — Annie vs Drew prefs, full sauces/seasonings seed, kitchen equipment
-- **Persistence** — `localStorage` so data survives refresh; seeded with Annie’s real household inventory
+- **Kitchen** — fridge / freezer / pantry, urgency, leftovers
+- **Plan** — cookable options → assign to days; steps + time; missing ingredients; favorites; TBD / dine-out slots; leftovers log; who cooks
+- **Us** — Annie vs Drew prefs, sauces/seasonings, gear (reference only)
+- **Yaobert** — chat for groceries, swaps, recipe paste, leftovers, parking meals
+- **Persistence** — `localStorage`; seeded household data
+- **PWA** — manifest, icons, light offline shell
 
 ## Build
 
@@ -24,3 +28,4 @@ Then open the URL Vite prints (usually `http://localhost:5173`).
 npm run build
 npm run preview
 ```
+

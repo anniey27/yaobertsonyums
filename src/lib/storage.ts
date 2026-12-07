@@ -6,6 +6,7 @@ import {
   SEED_STAPLES,
   SEED_VERSION,
 } from '../data/seed'
+import { SEED_RECIPES } from '../data/recipes'
 import { normalizeMeal } from './meals'
 import type { AppState, PlannedMeal } from '../types'
 
@@ -16,32 +17,41 @@ function migrate(parsed: AppState): AppState {
   const version = parsed.seedVersion ?? 0
 
   const inventoryById = new Map((parsed.inventory ?? []).map((i) => [i.id, i]))
-  // Merge any new seed inventory items (e.g. turkey & stuffing) without wiping edits
   for (const seedItem of SEED_INVENTORY) {
     if (!inventoryById.has(seedItem.id)) {
       inventoryById.set(seedItem.id, { ...seedItem })
+    } else {
+      const existing = inventoryById.get(seedItem.id)!
+      // backfill leftover flags from seed when upgrading
+      if (seedItem.isLeftover && !existing.isLeftover) {
+        inventoryById.set(seedItem.id, {
+          ...existing,
+          isLeftover: true,
+          leftoverFromMeal: existing.leftoverFromMeal ?? seedItem.leftoverFromMeal,
+        })
+      }
     }
   }
 
   let staples = parsed.staples ?? []
   let equipment = parsed.equipment ?? []
   let preferences = parsed.preferences
+  let recipes = parsed.recipes ?? []
+  let favorites = parsed.favorites ?? []
+  let leftovers = parsed.leftovers ?? []
 
   if (version < SEED_VERSION) {
-    // Refresh staples / equipment catalogs from seed; keep any extras the user added
     const stapleIds = new Set(SEED_STAPLES.map((s) => s.id))
-    const extras = staples.filter((s) => !stapleIds.has(s.id) && !SEED_STAPLES.some((x) => x.name === s.name))
+    const extras = staples.filter(
+      (s) => !stapleIds.has(s.id) && !SEED_STAPLES.some((x) => x.name === s.name),
+    )
     staples = [...SEED_STAPLES.map((s) => ({ ...s })), ...extras]
 
     const equipIds = new Set(SEED_EQUIPMENT.map((e) => e.id))
     const extraEquip = (equipment ?? []).filter((e) => !equipIds.has(e.id))
     equipment = [...SEED_EQUIPMENT.map((e) => ({ ...e })), ...extraEquip]
 
-    // Upgrade prefs shape if still flat / empty
-    const legacy = preferences as AppState['preferences'] & {
-      tastes?: string
-      annie?: AppState['preferences']['annie']
-    }
+    const legacy = preferences as AppState['preferences'] & { tastes?: string; annie?: AppState['preferences']['annie'] }
     if (!legacy?.annie?.name) {
       preferences = {
         ...SEED_PREFERENCES,
@@ -55,9 +65,19 @@ function migrate(parsed: AppState): AppState {
         ...SEED_PREFERENCES,
         ...legacy,
         annie: { ...SEED_PREFERENCES.annie, ...legacy.annie },
-        drew: { ...SEED_PREFERENCES.drew, ...legacy.drew },
+        drew: { ...SEED_PREFERENCES.drew, ...(legacy as AppState['preferences']).drew },
       }
     }
+
+    // Merge seed recipes; keep custom/yaobert ones
+    const byKey = new Map(SEED_RECIPES.map((r) => [r.key, { ...r }]))
+    for (const r of recipes) {
+      if (r.source && r.source !== 'seed') byKey.set(r.key || r.id, r)
+      else if (!byKey.has(r.key)) byKey.set(r.key || r.id, r)
+    }
+    recipes = [...byKey.values()]
+
+    if (!leftovers.length) leftovers = base.leftovers
   }
 
   const weekPlan: PlannedMeal[] = (parsed.weekPlan ?? []).map((m) => normalizeMeal(m))
@@ -69,6 +89,9 @@ function migrate(parsed: AppState): AppState {
     staples,
     equipment: equipment ?? base.equipment,
     preferences: preferences ?? base.preferences,
+    recipes: recipes.length ? recipes : base.recipes,
+    favorites,
+    leftovers: leftovers.length ? leftovers : base.leftovers,
     weekPlan,
     weekStart: parsed.weekStart || base.weekStart,
     seedVersion: SEED_VERSION,
@@ -84,10 +107,7 @@ export function loadState(): AppState {
       return createSeedState()
     }
     const migrated = migrate(parsed)
-    // Persist migration so seedVersion sticks
-    if ((parsed.seedVersion ?? 0) < SEED_VERSION) {
-      saveState(migrated)
-    }
+    if ((parsed.seedVersion ?? 0) < SEED_VERSION) saveState(migrated)
     return migrated
   } catch {
     return createSeedState()

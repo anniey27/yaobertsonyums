@@ -2,10 +2,12 @@ import type {
   AppState,
   EquipmentItem,
   InventoryItem,
+  LeftoverLog,
   PreferenceProfile,
   Staple,
   StapleCategory,
 } from '../types'
+import { SEED_RECIPES } from './recipes'
 import { mondayOf } from '../lib/dates'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -48,6 +50,8 @@ export const SEED_INVENTORY: InventoryItem[] = [
     location: 'fridge',
     quantity: 'leftovers',
     urgency: 'use-soon',
+    isLeftover: true,
+    leftoverFromMeal: 'Earlier dinner',
   }),
   item({
     id: 'turkey-stuffing',
@@ -56,6 +60,8 @@ export const SEED_INVENTORY: InventoryItem[] = [
     quantity: 'leftovers',
     urgency: 'use-soon',
     notes: 'Good as Drew’s lunch tomorrow',
+    isLeftover: true,
+    leftoverFromMeal: 'Holiday / roast turkey',
   }),
   item({
     id: 'chicken-sausage',
@@ -438,8 +444,30 @@ export const SEED_PREFERENCES: PreferenceProfile = {
   notes: 'Shared household — Annie & Drew.',
 }
 
-/** Bump when seed inventory / prefs / staples / equipment change meaningfully. */
-export const SEED_VERSION = 2
+/** Bump when seed inventory / prefs / staples / equipment / recipes change meaningfully. */
+export const SEED_VERSION = 3
+
+const SEED_LEFTOVERS: LeftoverLog[] = [
+  {
+    id: 'lo-turkey',
+    name: 'Turkey & stuffing',
+    fromMealTitle: 'Holiday / roast turkey',
+    quantity: 'leftovers',
+    inventoryItemId: 'turkey-stuffing',
+    createdAt: today(),
+    suggestedFor: 'lunch',
+    notes: 'Great for Drew’s lunch',
+  },
+  {
+    id: 'lo-mash',
+    name: 'Mashed potatoes',
+    fromMealTitle: 'Earlier dinner',
+    quantity: 'leftovers',
+    inventoryItemId: 'mashed-potatoes',
+    createdAt: today(),
+    suggestedFor: 'either',
+  },
+]
 
 export function createSeedState(): AppState {
   return {
@@ -447,6 +475,9 @@ export function createSeedState(): AppState {
     preferences: structuredClone(SEED_PREFERENCES),
     staples: SEED_STAPLES.map((s) => ({ ...s })),
     equipment: SEED_EQUIPMENT.map((e) => ({ ...e })),
+    recipes: SEED_RECIPES.map((r) => ({ ...r, ingredients: r.ingredients.map((i) => ({ ...i })), steps: [...r.steps] })),
+    favorites: [],
+    leftovers: SEED_LEFTOVERS.map((l) => ({ ...l })),
     weekPlan: [],
     weekStart: mondayOf(new Date()),
     seedVersion: SEED_VERSION,

@@ -73,10 +73,10 @@ export function PreferencesView({
     <section className="panel">
       <div className="section-head">
         <div>
-          <h2>Tastes, staples & gear</h2>
+          <h2>Annie, Drew & the pantry</h2>
           <p>
-            Annie hates spicy; Drew likes heat — shared dinners stay mild with optional heat on the
-            side. Seasonings and equipment are seeded from your kitchen.
+            How you both eat, the sauces you already own, and gear on the shelf — reference only, not
+            a daily checklist.
           </p>
         </div>
       </div>
@@ -251,8 +251,11 @@ export function PreferencesView({
         </div>
 
         <div className="prefs-block">
-          <h3>Equipment</h3>
-          <p className="stat-line">{equipment.length} tools — rice cooker, air fryer, musubi shaper, and more.</p>
+          <h3>Gear we have</h3>
+          <p className="stat-line">
+            Just a household inventory ({equipment.length}) — rice cooker, air fryer, musubi shaper…
+            We assume you’ll grab whatever you need; no “pick utensils for tonight.”
+          </p>
           <div className="staple-list">
             {equipment.map((e) => (
               <span key={e.id} className="staple-pill">

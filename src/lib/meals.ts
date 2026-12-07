@@ -1,317 +1,280 @@
-import { addDays, weekDays } from './dates'
-import type { InventoryItem, MealFor, MealType, PlannedMeal } from '../types'
+import { weekDays } from './dates'
+import { SEED_RECIPES } from '../data/recipes'
+import type {
+  CookBy,
+  InventoryItem,
+  MealType,
+  PlannedMeal,
+  PreferenceProfile,
+  Recipe,
+  SlotKind,
+} from '../types'
 
-export type HeatLevel = 'none' | 'optional-side' | 'spicy'
-
-export type MealIdea = {
-  title: string
-  notes: string
-  uses: string[] // inventory item ids
-  needsShopping: string[]
-  priority: number // higher = more urgent use-soon coverage
-  /** Shared dinners should stay mild for Annie; spicy is Drew-only / side heat. */
-  heat: HeatLevel
-  style: 'asian' | 'pasta' | 'mexican' | 'sandwich' | 'easy' | 'other'
-  mealType?: MealType
-  forWhom?: MealFor
+export type RankedMealOption = Recipe & {
+  score: number
+  haveCount: number
+  missingRequired: string[]
+  missingOptional: string[]
+  coverage: number
+  reasons: string[]
+  fromLeftover?: boolean
 }
 
-/**
- * Dinner ideas that lean on Annie's seeded inventory.
- * Shared dinners stay non-spicy (heat on the side for Drew if noted).
- */
-export const MEAL_IDEAS: MealIdea[] = [
-  {
-    title: 'Crispy pork belly + broccoli',
-    notes: 'Sear the precooked TJ pork belly until the edges crisp; steam or stir-fry broccoli with garlic and a splash of soy/shaoxing. Rice on the side. Chili oil optional for Drew.',
-    uses: ['pork-belly', 'broccoli', 'rice', 'onions'],
-    needsShopping: [],
-    priority: 100,
-    heat: 'optional-side',
-    style: 'asian',
-  },
-  {
-    title: 'Chicken sausage skillet with peppers & mash',
-    notes: 'Slice sausage and sauté with bell peppers and onion. Warm leftover mashed potatoes as the base or side. Mild and easy.',
-    uses: ['chicken-sausage', 'bell-peppers', 'mashed-potatoes', 'onions'],
-    needsShopping: [],
-    priority: 95,
-    heat: 'none',
-    style: 'easy',
-  },
-  {
-    title: 'Sausage & broccoli pasta',
-    notes: 'Brown chicken sausage, toss with spiral or macaroni pasta, broccoli, and garlic marinara or Rosatella. Parmesan on top.',
-    uses: ['chicken-sausage', 'broccoli', 'spiral-pasta', 'garlic-marinara', 'rosatella'],
-    needsShopping: [],
-    priority: 92,
-    heat: 'none',
-    style: 'pasta',
-  },
-  {
-    title: 'Pork belly fried rice',
-    notes: 'Dice pork belly with leftover rice, eggs, onion, soy + sesame oil. Fold in any limp broccoli. Keep the wok mild; spicy garlic crunch on the side for Drew.',
-    uses: ['pork-belly', 'rice', 'eggs', 'onions', 'broccoli'],
-    needsShopping: [],
-    priority: 88,
-    heat: 'optional-side',
-    style: 'asian',
-  },
-  {
-    title: 'Mash-topped sausage bake',
-    notes: 'Sauté sausage + peppers, spread in a pan, top with leftover mashed potatoes, broil until golden.',
-    uses: ['chicken-sausage', 'mashed-potatoes', 'bell-peppers', 'mexican-cheese'],
-    needsShopping: [],
-    priority: 80,
-    heat: 'none',
-    style: 'easy',
-  },
-  {
-    title: 'Tofu udon bowl',
-    notes: 'Pan-sear tofu, simmer udon in dashi with seaweed and veggies. Soft Asian weeknight bowl — no chili in the broth.',
-    uses: ['tofu', 'udon', 'dashi', 'seaweed', 'onions'],
-    needsShopping: ['green onion (optional)', 'fresh ginger (optional)'],
-    priority: 70,
-    heat: 'none',
-    style: 'asian',
-  },
-  {
-    title: 'Garlic marinara pasta night',
-    notes: 'Easy shared pasta with garlic marinara or Rosatella, Parmesan, and a romaine salad. Annie- and Drew-friendly.',
-    uses: ['macaroni', 'garlic-marinara', 'rosatella', 'romaine', 'croutons'],
-    needsShopping: [],
-    priority: 68,
-    heat: 'none',
-    style: 'pasta',
-  },
-  {
-    title: 'Pepper & cheese quesadillas',
-    notes: 'Sauté peppers and onion, melt Mexican cheese in tortillas. Salsa verde on the side; salad with romaine. Mild — Cholula for Drew if he wants.',
-    uses: ['tortillas', 'bell-peppers', 'mexican-cheese', 'salsa-verde', 'romaine', 'onions'],
-    needsShopping: [],
-    priority: 48,
-    heat: 'optional-side',
-    style: 'mexican',
-  },
-  {
-    title: 'Salmon with rice & salad',
-    notes: 'Thaw salmon, roast or pan-sear. Serve with rice and a quick romaine salad (ranch or Caesar).',
-    uses: ['salmon', 'rice', 'romaine', 'croutons'],
-    needsShopping: ['lemon (optional)'],
-    priority: 42,
-    heat: 'none',
-    style: 'easy',
-  },
-  {
-    title: 'Spam musubi night',
-    notes: 'Fry Spam, pack with rice and seaweed using the musubi shaper. Easy pantry dinner.',
-    uses: ['spam', 'rice', 'seaweed'],
-    needsShopping: [],
-    priority: 36,
-    heat: 'none',
-    style: 'asian',
-  },
-  {
-    title: 'Alfredo pasta with chicken',
-    notes: 'Thaw chicken breast, slice, and toss with pasta and alfredo. Broccoli if any remains.',
-    uses: ['chicken-breast', 'macaroni', 'alfredo', 'broccoli'],
-    needsShopping: [],
-    priority: 40,
-    heat: 'none',
-    style: 'pasta',
-  },
-  {
-    title: 'Lamb roll stir-fry',
-    notes: 'Quick-sear thin lamb rolls with onion and peppers over rice. Season mild; chili flakes optional for Drew.',
-    uses: ['lamb-rolls', 'onions', 'bell-peppers', 'rice'],
-    needsShopping: [],
-    priority: 34,
-    heat: 'optional-side',
-    style: 'asian',
-  },
-  {
-    title: 'Tuna pasta bake',
-    notes: 'Mix tuna with pasta, a little evaporated milk or marinara, cheese on top. Bake until bubbly.',
-    uses: ['tuna', 'macaroni', 'evap-milk', 'cheddar-slices', 'breadcrumbs'],
-    needsShopping: [],
-    priority: 32,
-    heat: 'none',
-    style: 'pasta',
-  },
-  {
-    title: 'Steak night + peppers',
-    notes: 'Thaw a couple steaks, sear with steak weight/thermometer. Bell peppers and onions as a simple side. Steak blend seasoning — keep rub mild.',
-    uses: ['steaks', 'bell-peppers', 'onions'],
-    needsShopping: [],
-    priority: 28,
-    heat: 'none',
-    style: 'easy',
-  },
-  {
-    title: 'Nuggets & leftover mash board',
-    notes: 'Air-fry or bake nuggets. Reheat mash, add romaine salad. Low-effort reset night.',
-    uses: ['nuggets', 'mashed-potatoes', 'romaine'],
-    needsShopping: [],
-    priority: 55,
-    heat: 'none',
-    style: 'easy',
-  },
-  {
-    title: 'Turkey & stuffing lunch',
-    notes: 'Reheat leftover turkey & stuffing. Easy grab lunch — great for Drew tomorrow.',
-    uses: ['turkey-stuffing'],
-    needsShopping: [],
-    priority: 90,
-    heat: 'none',
-    style: 'easy',
-    mealType: 'lunch',
-    forWhom: 'drew',
-  },
-]
+const STYLE_BIAS: Record<Recipe['style'], number> = {
+  asian: 8,
+  pasta: 8,
+  easy: 6,
+  mexican: 3,
+  sandwich: 2,
+  other: 0,
+}
 
 function availableIds(inventory: InventoryItem[]): Set<string> {
   return new Set(inventory.map((i) => i.id))
 }
 
-const STYLE_BIAS: Record<MealIdea['style'], number> = {
-  asian: 8,
-  pasta: 8,
-  easy: 6,
-  mexican: 2, // more Drew — still fine shared, mild
-  sandwich: 1,
-  other: 0,
+function inventoryNameSet(inventory: InventoryItem[]): string[] {
+  return inventory.map((i) => i.name.toLowerCase())
 }
 
-export function scoreIdea(idea: MealIdea, invIds: Set<string>): number {
-  if (idea.heat === 'spicy') return -1 // never auto-suggest spicy shared dinners
-  const have = idea.uses.filter((id) => invIds.has(id)).length
-  if (have === 0) return -1
-  const coverage = have / idea.uses.length
-  return idea.priority * coverage + have * 2 + STYLE_BIAS[idea.style]
+function ingredientInInventory(
+  ing: { name: string; inventoryId?: string },
+  invIds: Set<string>,
+  names: string[],
+): boolean {
+  if (ing.inventoryId && invIds.has(ing.inventoryId)) return true
+  const n = ing.name.toLowerCase()
+  return names.some((x) => x.includes(n) || n.includes(x) || n.split(' ').some((w) => w.length > 3 && x.includes(w)))
 }
 
-export function suggestWeek(
+export function allRecipes(custom: Recipe[] = []): Recipe[] {
+  const byKey = new Map<string, Recipe>()
+  for (const r of SEED_RECIPES) byKey.set(r.key, r)
+  for (const r of custom) byKey.set(r.key || r.id, r)
+  return [...byKey.values()]
+}
+
+export function scoreRecipe(
+  recipe: Recipe,
   inventory: InventoryItem[],
-  weekStart: string,
-  existingDinners: PlannedMeal[] = [],
-): PlannedMeal[] {
+  prefs?: PreferenceProfile,
+  favoriteIds: string[] = [],
+): RankedMealOption | null {
+  if (recipe.heat === 'spicy') return null
   const invIds = availableIds(inventory)
-  const dinnerIdeas = MEAL_IDEAS.filter((i) => (i.mealType ?? 'dinner') === 'dinner')
-  const ranked = [...dinnerIdeas]
-    .map((idea) => ({ idea, score: scoreIdea(idea, invIds) }))
-    .filter((r) => r.score > 0)
-    .sort((a, b) => b.score - a.score)
+  const names = inventoryNameSet(inventory)
 
-  const days = weekDays(weekStart)
-  const usedTitles = new Set(existingDinners.map((m) => m.title))
-  const usedItemPressure = new Map<string, number>()
-  const useSoonIds = new Set(
-    inventory.filter((i) => i.urgency === 'use-soon' || i.urgency === 'this-week').map((i) => i.id),
-  )
+  const required = recipe.ingredients.filter((i) => !i.optional)
+  const optional = recipe.ingredients.filter((i) => i.optional)
 
-  for (const meal of existingDinners) {
-    meal.usesItemIds.forEach((id) => {
-      usedItemPressure.set(id, (usedItemPressure.get(id) ?? 0) + 1)
-    })
+  const haveReq = required.filter((i) => ingredientInInventory(i, invIds, names))
+  const missingRequired = required
+    .filter((i) => !ingredientInInventory(i, invIds, names))
+    .map((i) => i.name)
+  const missingOptional = optional
+    .filter((i) => !ingredientInInventory(i, invIds, names))
+    .map((i) => i.name)
+
+  // Need at least one required ingredient on hand (or leftover-driven)
+  if (haveReq.length === 0 && required.length > 0) return null
+  // Don't show if missing more than half of required (unless it's a user-added recipe)
+  if (required.length > 0 && missingRequired.length > Math.ceil(required.length / 2) && recipe.source === 'seed') {
+    return null
   }
 
-  const plan: PlannedMeal[] = []
+  const coverage = required.length === 0 ? 1 : haveReq.length / required.length
+  let score = recipe.priority * coverage + haveReq.length * 2 + STYLE_BIAS[recipe.style]
 
-  for (const day of days) {
-    const already = existingDinners.find((m) => m.day === day && m.mealType === 'dinner')
-    if (already) {
-      plan.push(normalizeMeal(already))
-      continue
-    }
+  const useSoonHit = haveReq.filter((ing) => {
+    const id = ing.inventoryId
+    if (!id) return false
+    const item = inventory.find((i) => i.id === id)
+    return item && (item.urgency === 'use-soon' || item.urgency === 'this-week' || item.isLeftover)
+  })
+  score += useSoonHit.length * 12
 
-    let best: MealIdea | null = null
-    let bestScore = -Infinity
+  if (favoriteIds.includes(recipe.id) || favoriteIds.includes(recipe.key)) score += 25
+  if (prefs?.annie.dislikes.toLowerCase().includes('spicy') && recipe.heat === 'none') score += 3
+  if (missingRequired.length === 0) score += 10
+  else score -= missingRequired.length * 8
 
-    for (const { idea, score } of ranked) {
-      if (usedTitles.has(idea.title)) continue
-      const pressure = idea.uses.reduce((sum, id) => {
-        const times = usedItemPressure.get(id) ?? 0
-        const weight = useSoonIds.has(id) ? 18 : 8
-        return sum + times * weight
-      }, 0)
-      const adjusted = score - pressure
-      if (adjusted > bestScore) {
-        bestScore = adjusted
-        best = idea
-      }
-    }
-
-    const chosen = best ?? ranked[0]?.idea ?? dinnerIdeas[0]
-    usedTitles.add(chosen.title)
-    chosen.uses.forEach((id) => {
-      usedItemPressure.set(id, (usedItemPressure.get(id) ?? 0) + 1)
-    })
-
-    plan.push({
-      id: `dinner-${day}`,
-      day,
-      mealType: 'dinner',
-      forWhom: 'both',
-      title: chosen.title,
-      notes: chosen.notes,
-      usesItemIds: chosen.uses.filter((id) => invIds.has(id)),
-      needsShopping: [...chosen.needsShopping],
-    })
-  }
-
-  return plan
-}
-
-/** Suggest Drew’s lunch from turkey & stuffing leftovers when available. */
-export function suggestTurkeyLunch(
-  inventory: InventoryItem[],
-  weekStart: string,
-  existing: PlannedMeal[],
-): PlannedMeal | null {
-  const turkey = inventory.find((i) => i.id === 'turkey-stuffing')
-  if (!turkey) return null
-  const lunchDay = addDays(weekStart, 1) // Tuesday of the week, or use tomorrow relative to today
-  // Prefer tomorrow if it falls in this week; else first open lunch day
-  const today = new Date()
-  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  const tomorrow = addDays(todayIso, 1)
-  const days = weekDays(weekStart)
-  const target = days.includes(tomorrow) ? tomorrow : lunchDay
-
-  const already = existing.some(
-    (m) => m.day === target && m.mealType === 'lunch' && m.usesItemIds.includes('turkey-stuffing'),
-  )
-  if (already) return null
+  const reasons: string[] = []
+  if (favoriteIds.includes(recipe.id) || favoriteIds.includes(recipe.key)) reasons.push('favorite')
+  if (useSoonHit.length) reasons.push('uses soon-to-spoil / leftovers')
+  if (missingRequired.length) reasons.push(`need: ${missingRequired.join(', ')}`)
+  else reasons.push('you have the essentials')
+  if (recipe.heat === 'optional-side') reasons.push('mild for Annie; heat on the side for Drew')
+  if (recipe.mealType === 'lunch') reasons.push('works as lunch')
 
   return {
-    id: `lunch-${target}-turkey`,
-    day: target,
-    mealType: 'lunch',
-    forWhom: 'drew',
-    title: 'Turkey & stuffing leftovers',
-    notes: 'Reheat leftover turkey & stuffing — Drew’s lunch.',
-    usesItemIds: ['turkey-stuffing'],
-    needsShopping: [],
+    ...recipe,
+    score,
+    haveCount: haveReq.length,
+    missingRequired,
+    missingOptional,
+    coverage,
+    reasons,
+    // keep ingredients; ranked option is a Recipe
   }
+}
+
+/** Leftover inventory rows become quick cook options. */
+function leftoverOptions(inventory: InventoryItem[]): RankedMealOption[] {
+  return inventory
+    .filter((i) => i.isLeftover || /leftover/i.test(i.name))
+    .map((item) => {
+      const recipe: Recipe = {
+        id: `leftover-${item.id}`,
+        key: `leftover-${item.id}`,
+        title: `Reheat: ${item.name}`,
+        notes: item.leftoverFromMeal
+          ? `Leftover from ${item.leftoverFromMeal}${item.leftoverFromDay ? ` (${item.leftoverFromDay.slice(5)})` : ''}.`
+          : item.notes || 'Logged leftover — easy lunch or lazy dinner.',
+        ingredients: [{ name: item.name, inventoryId: item.id }],
+        steps: [
+          'Pull leftover from the fridge.',
+          'Reheat until hot (microwave or pan).',
+          'Eat as lunch or an easy dinner — done.',
+        ],
+        minutes: 8,
+        priority: item.urgency === 'use-soon' ? 96 : 70,
+        heat: 'none',
+        style: 'easy',
+        mealType: 'lunch',
+        source: 'leftover',
+      }
+      return {
+        ...recipe,
+        score: item.urgency === 'use-soon' ? 110 : 75,
+        haveCount: 1,
+        missingRequired: [] as string[],
+        missingOptional: [] as string[],
+        coverage: 1,
+        reasons: ['leftover on hand', item.leftoverFromMeal ? `from ${item.leftoverFromMeal}` : 'logged leftover'],
+        fromLeftover: true,
+      }
+    })
+}
+
+export function listMealOptions(
+  inventory: InventoryItem[],
+  prefs?: PreferenceProfile,
+  recipes: Recipe[] = [],
+  favorites: string[] = [],
+): RankedMealOption[] {
+  const library = allRecipes(recipes)
+  const scored = library
+    .map((recipe) => scoreRecipe(recipe, inventory, prefs, favorites))
+    .filter((x): x is RankedMealOption => !!x && x.score > 0)
+
+  const leftovers = leftoverOptions(inventory)
+  // Prefer leftover-specific cards; de-dupe turkey lunch if leftover card exists
+  const leftoverIds = new Set(leftovers.flatMap((l) => l.ingredients.map((i) => i.inventoryId).filter(Boolean)))
+  const filtered = scored.filter((s) => {
+    if (s.key === 'turkey-lunch' && leftoverIds.has('turkey-stuffing')) return false
+    return true
+  })
+
+  return [...leftovers, ...filtered].sort((a, b) => b.score - a.score)
 }
 
 export function normalizeMeal(meal: PlannedMeal): PlannedMeal {
+  const inferred: SlotKind =
+    meal.slotKind ??
+    (meal.title === 'TBD'
+      ? 'tbd'
+      : /dine out/i.test(meal.title)
+        ? 'dine-out'
+        : 'meal')
   return {
     ...meal,
     mealType: meal.mealType ?? 'dinner',
     forWhom: meal.forWhom ?? 'both',
+    cookedBy: meal.cookedBy ?? 'either',
     usesItemIds: meal.usesItemIds ?? [],
     needsShopping: meal.needsShopping ?? [],
     notes: meal.notes ?? '',
+    slotKind: inferred,
   }
+}
+
+export function assignOptionToDay(
+  option: RankedMealOption,
+  day: string,
+  inventory: InventoryItem[],
+  extras?: Partial<PlannedMeal>,
+): PlannedMeal {
+  const invIds = availableIds(inventory)
+  const mealType = extras?.mealType ?? option.mealType ?? 'dinner'
+  const forWhom = extras?.forWhom ?? option.forWhom ?? (mealType === 'lunch' ? 'drew' : 'both')
+  return normalizeMeal({
+    id: extras?.id ?? `${mealType}-${day}-${option.key}-${Date.now().toString(36).slice(-4)}`,
+    day,
+    mealType,
+    forWhom,
+    cookedBy: extras?.cookedBy ?? 'either',
+    title: option.title,
+    notes: option.notes,
+    usesItemIds: option.ingredients
+      .map((i) => i.inventoryId)
+      .filter((id): id is string => !!id && invIds.has(id)),
+    needsShopping: [...option.missingRequired, ...option.missingOptional.map((m) => `${m} (optional)`)],
+    ideaKey: option.key,
+    recipeId: option.id,
+    minutes: option.minutes,
+    steps: option.steps,
+    ...extras,
+    slotKind: extras?.slotKind ?? 'meal',
+  })
+}
+
+export function makeTbdSlot(
+  day: string,
+  mealType: MealType = 'dinner',
+  extras?: Partial<PlannedMeal>,
+): PlannedMeal {
+  return normalizeMeal({
+    id: extras?.id ?? `tbd-${mealType}-${day}`,
+    day,
+    mealType,
+    forWhom: 'both',
+    cookedBy: 'either',
+    notes: 'Day reserved — pick a meal later.',
+    usesItemIds: [],
+    needsShopping: [],
+    ...extras,
+    title: extras?.title ?? 'TBD',
+    slotKind: 'tbd',
+  })
+}
+
+export function makeDineOutSlot(
+  day: string,
+  mealType: MealType = 'dinner',
+  extras?: Partial<PlannedMeal>,
+): PlannedMeal {
+  return normalizeMeal({
+    id: extras?.id ?? `dine-${mealType}-${day}`,
+    day,
+    mealType,
+    forWhom: extras?.forWhom ?? 'both',
+    cookedBy: 'either',
+    notes: extras?.notes ?? 'Eating out — no cooking tonight.',
+    usesItemIds: [],
+    needsShopping: [],
+    ...extras,
+    title: extras?.title ?? 'Dine out',
+    slotKind: 'dine-out',
+  })
 }
 
 export function shoppingGaps(plan: PlannedMeal[]): { name: string; forMeals: string[] }[] {
   const map = new Map<string, string[]>()
   for (const meal of plan) {
+    if (meal.slotKind !== 'meal') continue
     for (const need of meal.needsShopping) {
       const key = need.trim()
-      if (!key) continue
+      if (!key || /\(optional\)/i.test(key)) continue
       const list = map.get(key) ?? []
       list.push(meal.title)
       map.set(key, list)
@@ -321,10 +284,105 @@ export function shoppingGaps(plan: PlannedMeal[]): { name: string; forMeals: str
 }
 
 export function mealLabel(meal: PlannedMeal): string {
+  if (meal.slotKind === 'tbd') return 'TBD'
+  if (meal.slotKind === 'dine-out') return 'Dine out'
   if (meal.mealType === 'lunch') {
     if (meal.forWhom === 'drew') return 'Drew’s lunch'
     if (meal.forWhom === 'annie') return 'Annie’s lunch'
     return 'Lunch'
   }
   return 'Dinner'
+}
+
+export function cookLabel(cook: CookBy): string {
+  switch (cook) {
+    case 'annie':
+      return 'Annie cooks'
+    case 'drew':
+      return 'Drew cooks'
+    case 'both':
+      return 'Cook together'
+    default:
+      return 'Either cooks'
+  }
+}
+
+export function slotKindLabel(kind: SlotKind): string {
+  switch (kind) {
+    case 'tbd':
+      return 'TBD'
+    case 'dine-out':
+      return 'Dine out'
+    default:
+      return 'Cook'
+  }
+}
+
+export function weekDayList(weekStart: string): string[] {
+  return weekDays(weekStart)
+}
+
+/** Parse a pasted recipe / URL note into a Recipe draft. */
+export function parseRecipePaste(raw: string): Recipe | null {
+  const text = raw.trim()
+  if (!text) return null
+
+  const urlMatch = text.match(/https?:\/\/\S+/i)
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+
+  let title = lines[0]?.replace(/^#+\s*/, '') || 'Custom recipe'
+  if (/^https?:/i.test(title) && lines[1]) title = lines[1]
+  if (title.length > 80) title = title.slice(0, 77) + '…'
+
+  const stepLines = lines.filter((l) => /^\d+[\).\]]\s+|^- |^\* /.test(l) || /^step\s*\d+/i.test(l))
+  const steps =
+    stepLines.length > 0
+      ? stepLines.map((l) => l.replace(/^\d+[\).\]]\s+|^[-*]\s+|^step\s*\d+:?\s*/i, ''))
+      : lines.slice(1, 6).length
+        ? lines.slice(1, 6)
+        : [
+            'Gather ingredients.',
+            'Cook per the linked recipe or your notes.',
+            'Taste and adjust; keep Annie’s plate mild if sharing.',
+          ]
+
+  // Naive ingredient sniff: lines with commas or "cup/tbsp/oz"
+  const ingLines = lines.filter(
+    (l) =>
+      /(\d+\s*(cup|tbsp|tsp|oz|g|lb|clove)|,)/i.test(l) &&
+      !/^http/i.test(l) &&
+      l !== title,
+  )
+  const ingredients =
+    ingLines.length > 0
+      ? ingLines.slice(0, 12).map((name) => ({ name: name.replace(/^- /, '') }))
+      : [{ name: 'See recipe notes', optional: true }]
+
+  const minutesMatch = text.match(/(\d+)\s*(min|minutes|minute)/i)
+  const key = `custom-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-${Date.now().toString(36).slice(-4)}`
+
+  return {
+    id: `recipe-${key}`,
+    key,
+    title,
+    notes: urlMatch
+      ? `From Yaobert / link: ${urlMatch[0]}`
+      : 'Added via Yaobert from your notes.',
+    ingredients,
+    steps,
+    minutes: minutesMatch ? Number(minutesMatch[1]) : 30,
+    priority: 60,
+    heat: /spicy|chili|hot/i.test(text) ? 'optional-side' : 'none',
+    style: /pasta|noodle/i.test(text)
+      ? 'pasta'
+      : /taco|quesadilla|salsa|mexican/i.test(text)
+        ? 'mexican'
+        : /stir.?fry|soy|rice|tofu|ramen|udon|asian/i.test(text)
+          ? 'asian'
+          : /sandwich|bagel/i.test(text)
+            ? 'sandwich'
+            : 'easy',
+    source: urlMatch ? urlMatch[0] : 'yaobert',
+    createdAt: new Date().toISOString().slice(0, 10),
+  }
 }

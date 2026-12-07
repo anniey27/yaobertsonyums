@@ -86,12 +86,12 @@ export function InventoryView({ items, onAdd, onEdit, onRemove }: Props) {
     <section className="panel">
       <div className="section-head">
         <div>
-          <h2>Inventory</h2>
+          <h2>What’s in the kitchen</h2>
           <p>
-            Fridge, freezer, and pantry in one place.
+            Fridge, freezer, pantry — yours and Drew’s.
             {useSoonCount > 0
-              ? ` ${useSoonCount} item${useSoonCount === 1 ? '' : 's'} marked use-soon.`
-              : ' Nothing urgent right now.'}
+              ? ` ${useSoonCount} thing${useSoonCount === 1 ? '' : 's'} to use soon.`
+              : ' Nothing screaming “eat me” tonight.'}
           </p>
         </div>
       </div>
@@ -212,10 +212,12 @@ export function InventoryView({ items, onAdd, onEdit, onRemove }: Props) {
                 <div className="inv-meta">
                   <span className="badge badge-loc">{item.location}</span>
                   <span className={`badge badge-${item.urgency}`}>{item.urgency}</span>
+                  {item.isLeftover ? <span className="badge badge-this-week">leftover</span> : null}
                   <span>{item.quantity}</span>
                   <span>
                     {age === 0 ? 'added today' : age === 1 ? '1 day in' : `${age} days in`}
                   </span>
+                  {item.leftoverFromMeal ? <span>from {item.leftoverFromMeal}</span> : null}
                   {item.notes ? <span>{item.notes}</span> : null}
                 </div>
               </div>
