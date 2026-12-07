@@ -190,17 +190,19 @@ export default function App() {
             </button>
           </div>
         </div>
-        {(household.syncStatus === 'syncing' ||
-          household.syncStatus === 'error' ||
-          household.syncStatus === 'offline') && (
-          <p className="sync-pill sync-pill-below" title={household.syncError ?? undefined}>
-            {household.syncStatus === 'syncing'
-              ? 'Syncing…'
-              : household.syncStatus === 'error'
-                ? 'Sync issue'
-                : 'Offline'}
-          </p>
-        )}
+        <div className="sync-status-slot" aria-live="polite">
+          {(household.syncStatus === 'syncing' ||
+            household.syncStatus === 'error' ||
+            household.syncStatus === 'offline') && (
+            <p className="sync-pill" title={household.syncError ?? undefined}>
+              {household.syncStatus === 'syncing'
+                ? 'Syncing…'
+                : household.syncStatus === 'error'
+                  ? 'Sync issue'
+                  : 'Offline'}
+            </p>
+          )}
+        </div>
       </header>
 
       <nav className="nav-tabs nav-tabs-top" aria-label="Main">
@@ -259,6 +261,7 @@ export default function App() {
             weekStart={state.weekStart}
             plan={state.weekPlan}
             onShiftWeek={household.shiftWeek}
+            onGoToCurrentWeek={household.goToCurrentWeek}
             onSaveMeal={household.setMeal}
             onClearMeal={household.clearMeal}
             onOpenRecipe={openRecipe}

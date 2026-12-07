@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { formatDayLabel, weekDays } from '../lib/dates'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { formatDayLabel, toISODate, weekDays } from '../lib/dates'
 import {
   cookLabel,
   makeDineOutSlot,
@@ -13,6 +13,7 @@ type Props = {
   weekStart: string
   plan: PlannedMeal[]
   onShiftWeek: (delta: number) => void
+  onGoToCurrentWeek: () => void
   onSaveMeal: (meal: PlannedMeal) => void
   onClearMeal: (id: string) => void
   onOpenRecipe?: (id: string) => void
@@ -22,13 +23,34 @@ export function CalendarView({
   weekStart,
   plan,
   onShiftWeek,
+  onGoToCurrentWeek,
   onSaveMeal,
   onClearMeal,
   onOpenRecipe,
 }: Props) {
   const days = weekDays(weekStart)
+  const todayIso = toISODate(new Date())
   const gaps = shoppingGaps(plan)
   const [editing, setEditing] = useState<PlannedMeal | null>(null)
+  const todayRef = useRef<HTMLElement | null>(null)
+
+  const goTodayRef = useRef(onGoToCurrentWeek)
+  goTodayRef.current = onGoToCurrentWeek
+
+  // Land on the week that contains today whenever Calendar opens / day rolls over.
+  useEffect(() => {
+    goTodayRef.current()
+    const now = new Date()
+    const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    const wait = Math.max(1000, nextMidnight.getTime() - now.getTime() + 50)
+    const timer = window.setTimeout(() => goTodayRef.current(), wait)
+    return () => window.clearTimeout(timer)
+  }, [todayIso])
+
+  useEffect(() => {
+    if (!days.includes(todayIso)) return
+    todayRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+  }, [weekStart, todayIso, days])
 
   const byDay = useMemo(() => {
     const map = new Map<string, PlannedMeal[]>()
@@ -64,17 +86,27 @@ export function CalendarView({
         <button type="button" className="btn" onClick={() => onShiftWeek(1)} aria-label="Next week">
           →
         </button>
+        {!days.includes(todayIso) && (
+          <button type="button" className="btn btn-primary" onClick={onGoToCurrentWeek}>
+            Today
+          </button>
+        )}
       </div>
 
       <div className="week-grid calendar-week">
         {days.map((day) => {
           const label = formatDayLabel(day)
           const meals = byDay.get(day) ?? []
+          const isToday = day === todayIso
           return (
-            <article key={day} className="day-block">
+            <article
+              key={day}
+              ref={isToday ? todayRef : undefined}
+              className={`day-block${isToday ? ' day-today' : ''}`}
+            >
               <div className="day-label">
                 <strong>{label.weekday}</strong>
-                <span>{label.date}</span>
+                <span>{label.date}{isToday ? ' · today' : ''}</span>
               </div>
               {meals.length === 0 && <p className="empty-day">Nothing planned</p>}
               {meals.map((meal) =>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { daysSince, formatDayLabel } from '../lib/dates'
+import { FOOD_TYPE_LABEL, FOOD_TYPES, inferFoodType, type FoodType } from '../lib/foodType'
 import { reservationsByItemId } from '../lib/meals'
 import type { InventoryItem, Location, PlannedMeal, Urgency } from '../types'
 
@@ -13,6 +14,8 @@ type Props = {
 
 const LOCATIONS: Location[] = ['fridge', 'freezer', 'pantry']
 const URGENCIES: Urgency[] = ['use-soon', 'this-week', 'fine', 'staple']
+
+type GroupMode = 'location' | 'food'
 
 const emptyForm = {
   name: '',
@@ -32,6 +35,9 @@ const urgencyRank: Record<Urgency, number> = {
 export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Props) {
   const [locationFilter, setLocationFilter] = useState<Location | 'all'>('all')
   const [urgencyFilter, setUrgencyFilter] = useState<Urgency | 'all'>('all')
+  const [foodFilter, setFoodFilter] = useState<FoodType | 'all'>('all')
+  const [groupMode, setGroupMode] = useState<GroupMode>('location')
+  const [query, setQuery] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyForm)
@@ -39,15 +45,37 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
   const reserved = useMemo(() => reservationsByItemId(plan), [plan])
 
   const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
     return items
       .filter((i) => (locationFilter === 'all' ? true : i.location === locationFilter))
       .filter((i) => (urgencyFilter === 'all' ? true : i.urgency === urgencyFilter))
+      .filter((i) => (foodFilter === 'all' ? true : inferFoodType(i) === foodFilter))
+      .filter((i) => {
+        if (!q) return true
+        const hay = `${i.name} ${i.notes ?? ''} ${i.quantity} ${i.location}`.toLowerCase()
+        return hay.includes(q)
+      })
       .sort((a, b) => {
         const u = urgencyRank[a.urgency] - urgencyRank[b.urgency]
         if (u !== 0) return u
         return a.name.localeCompare(b.name)
       })
-  }, [items, locationFilter, urgencyFilter])
+  }, [items, locationFilter, urgencyFilter, foodFilter, query])
+
+  const groups = useMemo(() => {
+    if (groupMode === 'food') {
+      return FOOD_TYPES.map((type) => ({
+        key: type,
+        label: FOOD_TYPE_LABEL[type],
+        items: filtered.filter((i) => inferFoodType(i) === type),
+      })).filter((g) => g.items.length > 0)
+    }
+    return LOCATIONS.map((loc) => ({
+      key: loc,
+      label: loc,
+      items: filtered.filter((i) => i.location === loc),
+    })).filter((g) => g.items.length > 0)
+  }, [filtered, groupMode])
 
   const useSoonCount = items.filter((i) => i.urgency === 'use-soon').length
 
@@ -86,24 +114,107 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
     setForm(emptyForm)
   }
 
+  function renderRow(item: InventoryItem) {
+    const age = daysSince(item.addedAt)
+    const food = inferFoodType(item)
+    return (
+      <article
+        key={item.id}
+        className={`inv-row urgency-${item.urgency}${reserved.has(item.id) ? ' reserved' : ''}`}
+      >
+        <div className="inv-main">
+          <div className="inv-name">{item.name}</div>
+          <div className="inv-meta">
+            <span className="badge badge-loc">{item.location}</span>
+            {groupMode === 'location' && (
+              <span className="badge badge-food">{FOOD_TYPE_LABEL[food]}</span>
+            )}
+            <span className={`badge badge-${item.urgency}`}>{item.urgency}</span>
+            {item.isLeftover ? <span className="badge badge-this-week">leftover</span> : null}
+            {reserved.has(item.id) && (
+              <span className="badge badge-reserved">
+                reserved · {formatDayLabel(reserved.get(item.id)!.day).weekday}
+              </span>
+            )}
+            <span>{item.quantity}</span>
+            <span>
+              {age === 0 ? 'added today' : age === 1 ? '1 day in' : `${age} days in`}
+            </span>
+            {item.leftoverFromMeal ? <span>from {item.leftoverFromMeal}</span> : null}
+            {item.notes ? <span>{item.notes}</span> : null}
+          </div>
+        </div>
+        <div className="inv-actions">
+          <button type="button" onClick={() => openEdit(item)}>
+            Edit
+          </button>
+          <button type="button" onClick={() => onRemove(item.id)}>
+            Remove
+          </button>
+        </div>
+      </article>
+    )
+  }
+
   return (
     <section className="panel">
-      <div className="section-head">
+      <div className="section-head kitchen-head">
         <h2>Kitchen{useSoonCount > 0 ? ` · ${useSoonCount} soon` : ''}</h2>
+        <button type="button" className="btn btn-primary" onClick={openAdd}>
+          Add item
+        </button>
       </div>
 
-      <div className="toolbar">
-        {(['all', ...LOCATIONS] as const).map((loc) => (
-          <button
-            key={loc}
-            type="button"
-            className={`filter-chip ${locationFilter === loc ? 'active' : ''}`}
-            onClick={() => setLocationFilter(loc)}
-          >
-            {loc === 'all' ? 'All places' : loc}
-          </button>
-        ))}
+      <div className="kitchen-search">
+        <label className="field kitchen-search-field">
+          <span className="sr-only">Search kitchen</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search items…"
+            autoComplete="off"
+          />
+        </label>
+      </div>
+
+      <div className="toolbar kitchen-toolbar">
+        <button
+          type="button"
+          className={`filter-chip ${groupMode === 'location' ? 'active' : ''}`}
+          onClick={() => setGroupMode('location')}
+        >
+          By place
+        </button>
+        <button
+          type="button"
+          className={`filter-chip ${groupMode === 'food' ? 'active' : ''}`}
+          onClick={() => setGroupMode('food')}
+        >
+          By food type
+        </button>
         <span className="spacer" />
+        {groupMode === 'location'
+          ? (['all', ...LOCATIONS] as const).map((loc) => (
+              <button
+                key={loc}
+                type="button"
+                className={`filter-chip ${locationFilter === loc ? 'active' : ''}`}
+                onClick={() => setLocationFilter(loc)}
+              >
+                {loc === 'all' ? 'All places' : loc}
+              </button>
+            ))
+          : (['all', ...FOOD_TYPES] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                className={`filter-chip ${foodFilter === type ? 'active' : ''}`}
+                onClick={() => setFoodFilter(type)}
+              >
+                {type === 'all' ? 'All types' : FOOD_TYPE_LABEL[type]}
+              </button>
+            ))}
         {(['all', ...URGENCIES] as const).map((u) => (
           <button
             key={u}
@@ -114,9 +225,6 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
             {u === 'all' ? 'Any urgency' : u}
           </button>
         ))}
-        <button type="button" className="btn btn-primary" onClick={openAdd}>
-          Add item
-        </button>
       </div>
 
       {showForm && (
@@ -199,43 +307,12 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
       </p>
 
       <div className="inventory-list">
-        {filtered.map((item) => {
-          const age = daysSince(item.addedAt)
-          return (
-            <article
-              key={item.id}
-              className={`inv-row urgency-${item.urgency}${reserved.has(item.id) ? ' reserved' : ''}`}
-            >
-              <div className="inv-main">
-                <div className="inv-name">{item.name}</div>
-                <div className="inv-meta">
-                  <span className="badge badge-loc">{item.location}</span>
-                  <span className={`badge badge-${item.urgency}`}>{item.urgency}</span>
-                  {item.isLeftover ? <span className="badge badge-this-week">leftover</span> : null}
-                  {reserved.has(item.id) && (
-                    <span className="badge badge-reserved">
-                      reserved · {formatDayLabel(reserved.get(item.id)!.day).weekday}
-                    </span>
-                  )}
-                  <span>{item.quantity}</span>
-                  <span>
-                    {age === 0 ? 'added today' : age === 1 ? '1 day in' : `${age} days in`}
-                  </span>
-                  {item.leftoverFromMeal ? <span>from {item.leftoverFromMeal}</span> : null}
-                  {item.notes ? <span>{item.notes}</span> : null}
-                </div>
-              </div>
-              <div className="inv-actions">
-                <button type="button" onClick={() => openEdit(item)}>
-                  Edit
-                </button>
-                <button type="button" onClick={() => onRemove(item.id)}>
-                  Remove
-                </button>
-              </div>
-            </article>
-          )
-        })}
+        {groups.map((group) => (
+          <div key={group.key} className="inv-group">
+            <h3 className="inv-group-title">{group.label}</h3>
+            {group.items.map(renderRow)}
+          </div>
+        ))}
         {filtered.length === 0 && (
           <p className="empty-day">No items match these filters.</p>
         )}

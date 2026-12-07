@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDayLabel, weekDays } from '../lib/dates'
 import {
+  assignManualDinnerConsuming,
   assignOptionConsuming,
   inventoryAvailableForPlanning,
   listMealOptions,
@@ -18,6 +19,7 @@ import type {
   PlannedMeal,
   PreferenceProfile,
   Recipe,
+  RecipeIngredient,
 } from '../types'
 
 type Props = {
@@ -132,6 +134,16 @@ export function PlanView({
   const [loFrom, setLoFrom] = useState('')
   const [loFor, setLoFor] = useState<MealType | 'either'>('either')
 
+  const [showManual, setShowManual] = useState(false)
+  const [manualTitle, setManualTitle] = useState('')
+  const [manualDay, setManualDay] = useState(days[0] ?? weekStart)
+  const [manualType, setManualType] = useState<MealType>('dinner')
+  const [manualFor, setManualFor] = useState<MealFor>('both')
+  const [manualCook, setManualCook] = useState<CookBy>('either')
+  const [manualPickIds, setManualPickIds] = useState<string[]>([])
+  const [manualExtra, setManualExtra] = useState('')
+  const [manualNotes, setManualNotes] = useState('')
+
   const visibleOptions = useMemo(() => {
     if (filter === 'favorites') return favoriteOptions
     if (filter === 'leftovers') return shownOptions.filter((o) => o.fromLeftover || o.source === 'leftover')
@@ -173,6 +185,56 @@ export function PlanView({
     const label = formatDayLabel(assignDay)
     setJustAssigned(`${assigning.title} → ${label.weekday} ${label.date}`)
     setAssigning(null)
+  }
+
+  function openManual() {
+    setShowManual(true)
+    setManualTitle('')
+    setManualDay(days.includes(manualDay) ? manualDay : days[0] ?? weekStart)
+    setManualType('dinner')
+    setManualFor('both')
+    setManualCook('either')
+    setManualPickIds([])
+    setManualExtra('')
+    setManualNotes('')
+  }
+
+  function toggleManualItem(id: string) {
+    setManualPickIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
+  }
+
+  function confirmManual(e: React.FormEvent) {
+    e.preventDefault()
+    if (!manualTitle.trim() || !manualDay) return
+    const fromKitchen: RecipeIngredient[] = manualPickIds
+      .map((id) => freeInventory.find((i) => i.id === id))
+      .filter((i): i is InventoryItem => !!i)
+      .map((i) => ({
+        name: i.name,
+        amount: i.quantity,
+        inventoryId: i.id,
+      }))
+    const extras: RecipeIngredient[] = manualExtra
+      .split(/,|\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((name) => ({ name }))
+    const { meal } = assignManualDinnerConsuming(
+      {
+        title: manualTitle.trim(),
+        day: manualDay,
+        ingredients: [...fromKitchen, ...extras],
+        mealType: manualType,
+        forWhom: manualType === 'dinner' ? 'both' : manualFor,
+        cookedBy: manualCook,
+        notes: manualNotes.trim() || undefined,
+      },
+      inventory,
+    )
+    onSaveMeal(meal)
+    const label = formatDayLabel(manualDay)
+    setJustAssigned(`${meal.title} → ${label.weekday} ${label.date}`)
+    setShowManual(false)
   }
 
   function submitLeftover(e: React.FormEvent) {
@@ -311,6 +373,10 @@ export function PlanView({
             onClick={() => setFilter('leftovers')}
           >
             Leftovers
+          </button>
+          <span className="spacer" />
+          <button type="button" className="btn btn-primary" onClick={openManual}>
+            Manual dinner
           </button>
         </div>
 
@@ -578,6 +644,138 @@ export function PlanView({
                 Add to calendar
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => setAssigning(null)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showManual && (
+        <div className="assign-layer">
+          <button
+            type="button"
+            className="yaobert-scrim"
+            aria-label="Cancel"
+            onClick={() => setShowManual(false)}
+          />
+          <form className="assign-sheet form-sheet manual-sheet" onSubmit={confirmManual}>
+            <h3>Manual dinner</h3>
+            <p className="meal-notes">
+              Dinner you already know — pick what’s coming out of the kitchen (serves 2). Leftovers
+              and full-use items deduct the same way as Assign.
+            </p>
+            <div className="form-grid">
+              <label className="field" style={{ gridColumn: '1 / -1' }}>
+                What are you making?
+                <input
+                  value={manualTitle}
+                  onChange={(e) => setManualTitle(e.target.value)}
+                  placeholder="e.g. Stir-fry with whatever’s left"
+                  required
+                  autoFocus
+                />
+              </label>
+              <label className="field">
+                Day
+                <select value={manualDay} onChange={(e) => setManualDay(e.target.value)} required>
+                  {days.map((d) => {
+                    const label = formatDayLabel(d)
+                    return (
+                      <option key={d} value={d}>
+                        {label.weekday} {label.date}
+                      </option>
+                    )
+                  })}
+                </select>
+              </label>
+              <label className="field">
+                Dinner or lunch
+                <select
+                  value={manualType}
+                  onChange={(e) => {
+                    const mealType = e.target.value as MealType
+                    setManualType(mealType)
+                    if (mealType === 'lunch' && manualFor === 'both') setManualFor('drew')
+                    if (mealType === 'dinner') setManualFor('both')
+                  }}
+                >
+                  <option value="dinner">Dinner</option>
+                  <option value="lunch">Lunch</option>
+                </select>
+              </label>
+              {manualType === 'lunch' && (
+                <label className="field">
+                  Whose lunch
+                  <select
+                    value={manualFor}
+                    onChange={(e) => setManualFor(e.target.value as MealFor)}
+                  >
+                    <option value="drew">Drew</option>
+                    <option value="annie">Annie</option>
+                    <option value="both">Both</option>
+                  </select>
+                </label>
+              )}
+              <label className="field">
+                Who’s cooking
+                <select
+                  value={manualCook}
+                  onChange={(e) => setManualCook(e.target.value as CookBy)}
+                >
+                  <option value="either">Either</option>
+                  <option value="annie">Annie</option>
+                  <option value="drew">Drew</option>
+                  <option value="both">Both / together</option>
+                </select>
+              </label>
+              <label className="field" style={{ gridColumn: '1 / -1' }}>
+                From the kitchen
+                <div className="manual-ing-list">
+                  {freeInventory.slice(0, 40).map((item) => {
+                    const checked = manualPickIds.includes(item.id)
+                    return (
+                      <label key={item.id} className={`manual-ing-chip${checked ? ' on' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleManualItem(item.id)}
+                        />
+                        <span>
+                          {item.name}
+                          {item.isLeftover ? ' · leftover' : ''}
+                          <em>{item.quantity}</em>
+                        </span>
+                      </label>
+                    )
+                  })}
+                  {freeInventory.length === 0 && (
+                    <p className="stat-line">Kitchen is empty — type extras below if needed.</p>
+                  )}
+                </div>
+              </label>
+              <label className="field" style={{ gridColumn: '1 / -1' }}>
+                Extra ingredients <span className="hint">(optional, comma-separated)</span>
+                <input
+                  value={manualExtra}
+                  onChange={(e) => setManualExtra(e.target.value)}
+                  placeholder="soy sauce, sesame oil"
+                />
+              </label>
+              <label className="field" style={{ gridColumn: '1 / -1' }}>
+                Notes <span className="hint">(optional)</span>
+                <input
+                  value={manualNotes}
+                  onChange={(e) => setManualNotes(e.target.value)}
+                  placeholder="Quick weeknight thing"
+                />
+              </label>
+            </div>
+            <div className="form-actions">
+              <button type="submit" className="btn btn-primary">
+                Add to calendar
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setShowManual(false)}>
                 Cancel
               </button>
             </div>

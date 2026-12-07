@@ -5,6 +5,7 @@ import type {
   CookBy,
   CookStep,
   InventoryItem,
+  MealFor,
   MealType,
   PlannedMeal,
   PreferenceProfile,
@@ -599,6 +600,63 @@ export function assignOptionConsuming(
     usesItemIds: consumed.usesItemIds,
     consumedItems: consumed.consumedItems,
     partialItemIds: consumed.partialItemIds,
+  })
+  return { meal, inventory: consumed.inventory }
+}
+
+/**
+ * Manual dinner they already know — pick kitchen ingredients (incl. leftovers),
+ * deduct with the same consume / partial rules as assign, servings 2.
+ */
+export function assignManualDinnerConsuming(
+  input: {
+    title: string
+    day: string
+    ingredients: RecipeIngredient[]
+    mealType?: MealType
+    forWhom?: MealFor
+    cookedBy?: CookBy
+    notes?: string
+    minutes?: number
+  },
+  inventory: InventoryItem[],
+): { meal: PlannedMeal; inventory: InventoryItem[] } {
+  const mealType = input.mealType ?? 'dinner'
+  const forWhom = input.forWhom ?? (mealType === 'lunch' ? 'drew' : 'both')
+  const consumed = consumeInventoryForOption(inventory, input.ingredients)
+  const byId = new Map(inventory.map((i) => [i.id, i]))
+  const leftoverNames = input.ingredients
+    .filter((ing) => {
+      if (!ing.inventoryId) return /leftover/i.test(ing.name)
+      return !!byId.get(ing.inventoryId)?.isLeftover
+    })
+    .map((ing) => ing.name)
+
+  const notesParts = [
+    input.notes?.trim() || 'Manual dinner — you already know this one.',
+    'Serves 2.',
+  ]
+  if (leftoverNames.length) {
+    notesParts.push(`Using leftovers: ${leftoverNames.join(', ')}.`)
+  }
+
+  const meal = normalizeMeal({
+    id: `${mealType}-${input.day}-manual-${Date.now().toString(36).slice(-4)}`,
+    day: input.day,
+    mealType,
+    forWhom,
+    cookedBy: input.cookedBy ?? 'either',
+    title: input.title.trim(),
+    notes: notesParts.join(' '),
+    usesItemIds: consumed.usesItemIds,
+    needsShopping: input.ingredients
+      .filter((ing) => !ing.inventoryId && !ing.optional)
+      .map((ing) => ing.name),
+    ideaKey: `manual-${input.title.trim().toLowerCase().replace(/\s+/g, '-')}`,
+    minutes: input.minutes,
+    consumedItems: consumed.consumedItems,
+    partialItemIds: consumed.partialItemIds,
+    slotKind: 'meal',
   })
   return { meal, inventory: consumed.inventory }
 }

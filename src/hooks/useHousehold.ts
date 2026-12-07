@@ -557,10 +557,17 @@ export function useHousehold() {
       const date = new Date(y, m - 1, d)
       date.setDate(date.getDate() + deltaWeeks * 7)
       const weekStart = mondayOf(date)
-      // Free everything reserved/consumed this week when the week rolls
-      let inventory = prev.inventory
-      for (const meal of prev.weekPlan) inventory = restoreConsumedItems(inventory, meal)
-      return { ...prev, weekStart, weekPlan: [], inventory }
+      // Keep assigned meals — days are absolute ISO dates, so arrowing weeks must not wipe them
+      return { ...prev, weekStart }
+    })
+  }
+
+  /** Snap the visible week to the Monday that contains today. */
+  function goToCurrentWeek() {
+    update((prev) => {
+      const weekStart = mondayOf(new Date())
+      if (prev.weekStart === weekStart) return prev
+      return { ...prev, weekStart }
     })
   }
 
@@ -613,6 +620,7 @@ export function useHousehold() {
     setMeal,
     clearMeal,
     shiftWeek,
+    goToCurrentWeek,
     reset,
   }
 }
