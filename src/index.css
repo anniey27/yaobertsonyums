@@ -226,56 +226,82 @@ a {
 }
 
 .filter-chip {
-  border: 1px solid var(--line);
-  background: rgba(232, 240, 247, 0.65);
-  padding: 0.5rem 0.85rem;
-  min-height: 40px;
+  border: 1px solid transparent;
+  background: rgba(232, 240, 247, 0.45);
+  padding: 0.45rem 0.8rem;
+  min-height: 36px;
   border-radius: 999px;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
+  font-weight: 500;
   color: var(--ink-soft);
   white-space: nowrap;
   flex: 0 0 auto;
+  /* Quieter than action buttons — filter/state, not a primary control */
+  box-shadow: none;
 }
 
 .filter-chip.active {
-  background: var(--forest);
-  border-color: var(--forest);
+  background: rgba(47, 95, 130, 0.88);
+  border-color: transparent;
   color: #f7fbff;
 }
 
+/* Action controls: solid chrome so they never read as info cards/chips */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  border: 1px solid rgba(74, 127, 160, 0.28);
-  background: rgba(232, 240, 247, 0.85);
-  padding: 0.65rem 1rem;
+  border: 1.5px solid rgba(47, 95, 130, 0.38);
+  background: #eef5fb;
+  padding: 0.65rem 1.05rem;
   min-height: 44px;
-  border-radius: 999px;
-  font-weight: 600;
+  border-radius: 12px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
   text-decoration: none;
-  color: var(--ink);
+  color: var(--forest-deep);
   cursor: pointer;
-  transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 1px 2px rgba(47, 95, 130, 0.14);
+  transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .btn:hover {
-  background: rgba(214, 230, 242, 0.95);
+  background: #e2eef8;
+  border-color: rgba(47, 95, 130, 0.5);
 }
 
 .btn:active {
   transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset;
 }
 
 .btn-primary {
   background: var(--forest-deep);
   border-color: var(--forest-deep);
   color: #f7fbff;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.18) inset,
+    0 2px 6px rgba(37, 77, 108, 0.28);
 }
 
 .btn-primary:hover {
   background: #254d6c;
+  border-color: #254d6c;
+}
+
+.btn-secondary {
+  background: #fff8f4;
+  border-color: rgba(47, 95, 130, 0.42);
+  color: var(--forest-deep);
+}
+
+.btn-secondary:hover {
+  background: #fff;
+  border-color: rgba(47, 95, 130, 0.55);
 }
 
 .btn-accent {
@@ -290,6 +316,16 @@ a {
 
 .btn-ghost {
   background: transparent;
+  border-style: dashed;
+  border-color: rgba(47, 95, 130, 0.28);
+  box-shadow: none;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--ink);
 }
 
 .btn-danger {
@@ -466,22 +502,25 @@ a {
 
 .inv-actions {
   display: flex;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
 
 .inv-actions button {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  padding: 0.35rem 0.5rem;
-  border-radius: 8px;
+  border: 1.5px solid rgba(47, 95, 130, 0.32);
+  background: #eef5fb;
+  color: var(--forest-deep);
+  padding: 0.4rem 0.7rem;
+  min-height: 36px;
+  border-radius: 10px;
   font-size: 0.85rem;
-  font-weight: 500;
+  font-weight: 650;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+  cursor: pointer;
 }
 
 .inv-actions button:hover {
-  background: rgba(74, 127, 160, 0.1);
-  color: var(--forest-deep);
+  background: #e2eef8;
+  border-color: rgba(47, 95, 130, 0.5);
 }
 
 .form-sheet {
@@ -834,6 +873,22 @@ textarea {
   flex-shrink: 0;
 }
 
+.plan-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 0 0 0.85rem;
+}
+
+.plan-actions-row .btn {
+  min-height: 48px;
+  padding-inline: 1.15rem;
+}
+
+.filter-toolbar {
+  margin-bottom: 0.85rem;
+}
+
 /* Always: title on its own row; heart + Decline on the next row (never wrap beside title) */
 .option-top {
   display: grid;
@@ -901,8 +956,9 @@ textarea {
 .option-card {
   padding: 1rem 1.05rem;
   border-radius: 14px;
-  background: rgba(255, 250, 242, 0.72);
-  border: 1px solid rgba(61, 48, 32, 0.1);
+  background: rgba(255, 250, 242, 0.55);
+  border: 1px solid rgba(61, 48, 32, 0.08);
+  box-shadow: none;
   display: grid;
   gap: 0.55rem;
 }
@@ -1024,13 +1080,17 @@ textarea {
 }
 
 .day-quick {
-  margin-top: 0.35rem;
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px dashed rgba(74, 127, 160, 0.18);
+  gap: 0.45rem;
 }
 
 .day-quick .btn {
-  min-height: 36px;
-  font-size: 0.82rem;
-  padding: 0.35rem 0.65rem;
+  min-height: 40px;
+  font-size: 0.88rem;
+  padding: 0.45rem 0.85rem;
+  flex: 1 1 auto;
 }
 
 .week-toolbar {
@@ -1496,8 +1556,13 @@ textarea {
 
 @media (max-width: 640px) {
   .btn-accent,
-  .btn-primary {
+  .btn-primary,
+  .btn-secondary {
     flex: 1 1 auto;
+  }
+
+  .plan-actions-row .btn {
+    width: 100%;
   }
 }
 

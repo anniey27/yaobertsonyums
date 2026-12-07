@@ -230,14 +230,14 @@ export function CalendarView({
               <div className="form-actions day-quick">
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-secondary"
                   onClick={() => onSaveMeal(makeTbdSlot(day, 'dinner'))}
                 >
                   TBD
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-secondary"
                   onClick={() => onSaveMeal(makeDineOutSlot(day, 'dinner'))}
                 >
                   Dine out

@@ -352,7 +352,13 @@ export function PlanView({
           </button>
         </div>
 
-        <div className="toolbar">
+        <div className="plan-actions-row">
+          <button type="button" className="btn btn-primary" onClick={openManual}>
+            Manual dinner
+          </button>
+        </div>
+
+        <div className="toolbar filter-toolbar" aria-label="Filter meal options">
           <button
             type="button"
             className={`filter-chip ${filter === 'all' ? 'active' : ''}`}
@@ -373,10 +379,6 @@ export function PlanView({
             onClick={() => setFilter('leftovers')}
           >
             Leftovers
-          </button>
-          <span className="spacer" />
-          <button type="button" className="btn btn-primary" onClick={openManual}>
-            Manual dinner
           </button>
         </div>
 
