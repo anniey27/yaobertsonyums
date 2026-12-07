@@ -446,7 +446,7 @@ export const SEED_PREFERENCES: PreferenceProfile = {
 }
 
 /** Bump when seed inventory / prefs / staples / equipment / recipes change meaningfully. */
-export const SEED_VERSION = 5
+export const SEED_VERSION = 6
 
 const SEED_LEFTOVERS: LeftoverLog[] = [
   {

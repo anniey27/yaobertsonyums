@@ -53,13 +53,7 @@ export function CalendarView({
   return (
     <section className="panel calendar-panel">
       <div className="section-head">
-        <div>
-          <h2>This week</h2>
-          <p>
-            Your calendar for dinners, lunches, TBD nights, and dine-out. Assign meals from the Plan
-            tab.
-          </p>
-        </div>
+        <h2>Calendar</h2>
       </div>
 
       <div className="toolbar week-toolbar">

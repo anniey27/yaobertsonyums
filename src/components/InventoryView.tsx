@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
-import { daysSince } from '../lib/dates'
-import type { InventoryItem, Location, Urgency } from '../types'
+import { daysSince, formatDayLabel } from '../lib/dates'
+import { reservationsByItemId } from '../lib/meals'
+import type { InventoryItem, Location, PlannedMeal, Urgency } from '../types'
 
 type Props = {
   items: InventoryItem[]
+  plan?: PlannedMeal[]
   onAdd: (item: Omit<InventoryItem, 'id' | 'addedAt'>) => void
   onEdit: (id: string, patch: Partial<InventoryItem>) => void
   onRemove: (id: string) => void
@@ -27,12 +29,14 @@ const urgencyRank: Record<Urgency, number> = {
   staple: 3,
 }
 
-export function InventoryView({ items, onAdd, onEdit, onRemove }: Props) {
+export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Props) {
   const [locationFilter, setLocationFilter] = useState<Location | 'all'>('all')
   const [urgencyFilter, setUrgencyFilter] = useState<Urgency | 'all'>('all')
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyForm)
+
+  const reserved = useMemo(() => reservationsByItemId(plan), [plan])
 
   const filtered = useMemo(() => {
     return items
@@ -85,15 +89,7 @@ export function InventoryView({ items, onAdd, onEdit, onRemove }: Props) {
   return (
     <section className="panel">
       <div className="section-head">
-        <div>
-          <h2>What’s in the kitchen</h2>
-          <p>
-            Fridge, freezer, pantry — yours and Drew’s.
-            {useSoonCount > 0
-              ? ` ${useSoonCount} thing${useSoonCount === 1 ? '' : 's'} to use soon.`
-              : ' Nothing screaming “eat me” tonight.'}
-          </p>
-        </div>
+        <h2>Kitchen{useSoonCount > 0 ? ` · ${useSoonCount} soon` : ''}</h2>
       </div>
 
       <div className="toolbar">
@@ -206,13 +202,21 @@ export function InventoryView({ items, onAdd, onEdit, onRemove }: Props) {
         {filtered.map((item) => {
           const age = daysSince(item.addedAt)
           return (
-            <article key={item.id} className={`inv-row urgency-${item.urgency}`}>
+            <article
+              key={item.id}
+              className={`inv-row urgency-${item.urgency}${reserved.has(item.id) ? ' reserved' : ''}`}
+            >
               <div className="inv-main">
                 <div className="inv-name">{item.name}</div>
                 <div className="inv-meta">
                   <span className="badge badge-loc">{item.location}</span>
                   <span className={`badge badge-${item.urgency}`}>{item.urgency}</span>
                   {item.isLeftover ? <span className="badge badge-this-week">leftover</span> : null}
+                  {reserved.has(item.id) && (
+                    <span className="badge badge-reserved">
+                      reserved · {formatDayLabel(reserved.get(item.id)!.day).weekday}
+                    </span>
+                  )}
                   <span>{item.quantity}</span>
                   <span>
                     {age === 0 ? 'added today' : age === 1 ? '1 day in' : `${age} days in`}

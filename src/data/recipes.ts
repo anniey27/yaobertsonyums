@@ -11,7 +11,7 @@ function r(partial: Omit<Recipe, 'id'> & { id?: string }): Recipe {
   return {
     id: partial.id ?? `recipe-${partial.key}`,
     source: partial.source ?? 'seed',
-    servings: partial.servings ?? '2',
+    servings: partial.servings ?? '2, with leftovers',
     ...partial,
   }
 }
@@ -30,7 +30,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Use-soon hero. Mild for Annie; chili oil on the side for Drew.',
     intro:
       'This is the weeknight win when pork belly is calling. You crisp the belly hard, then fold broccoli and onion into the same pan so everything tastes like pork fat and soy — not a spice bomb. One skillet + rice cooker. Annie’s plate stays mild; Drew gets chili oil in a little dish.',
-    servings: '2 generous plates',
+    servings: '2, with leftovers',
     onePot: false,
     minutes: 30,
     priority: 100,
@@ -119,7 +119,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Clears sausage + leftover mash. Easy weeknight.',
     intro:
       'A skillet dinner that uses the chicken sausage and that leftover mashed potato hanging out in the fridge. Peppers and onion make it feel like a real plate, not fridge roulette. Mild all the way through — no heat needed.',
-    servings: '2',
+    servings: '2, with leftovers',
     minutes: 22,
     priority: 95,
     heat: 'none',
@@ -167,7 +167,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Shared pasta night — mild marinara.',
     intro:
       'One pot of pasta does double duty: broccoli cooks in the last minutes with the noodles, then everything meets mild marinara and browned sausage. Shared dinner energy, Annie-safe heat level.',
-    servings: '2–3',
+    servings: '2, with leftovers',
     minutes: 32,
     priority: 92,
     heat: 'none',
@@ -235,7 +235,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Uses leftover rice energy. Heat on the side for Drew.',
     intro:
       'Cold rice + crispy pork belly is the leftover glow-up. Eggs scramble soft, onion sweetens the pan, and soy/sesame finish it. Keep the wok hot; keep the chili off Annie’s mound.',
-    servings: '2',
+    servings: '2, with leftovers',
     onePot: true,
     minutes: 22,
     priority: 88,
@@ -287,7 +287,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Broiler finish — cozy and mild.',
     intro:
       'Shepherd’s-pie vibes without the fuss: sausage and peppers under leftover mash, cheese on top, broiled until freckled. Comfort food that clears the fridge.',
-    servings: '2',
+    servings: '2, with leftovers',
     minutes: 35,
     priority: 80,
     heat: 'none',
@@ -330,7 +330,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Soft Asian bowl — no chili in the broth.',
     intro:
       'A calm dashi-led bowl: seared tofu, slippery udon, seaweed, gentle onion. The broth stays clean and mild so Annie can actually enjoy it; Drew can add chili oil in his own bowl afterward.',
-    servings: '2 bowls',
+    servings: '2 bowls, with leftovers',
     onePot: false,
     minutes: 28,
     priority: 70,
@@ -401,7 +401,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Dead-simple shared dinner.',
     intro:
       'When energy is low: boil pasta, warm the jarred garlic marinara, throw a romaine salad on the side. It’s still a real dinner. Keep it mild; mix Rosatella if you want it creamier.',
-    servings: '2',
+    servings: '2, with leftovers',
     minutes: 25,
     priority: 68,
     heat: 'none',
@@ -442,7 +442,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'More Drew energy; Cholula on the side.',
     intro:
       'Crispy tortillas stuffed with sautéed peppers, onion, and Mexican cheese. Salsa verde for dipping, romaine for crunch. Shared-friendly if heat stays in the Cholula bottle for Drew.',
-    servings: '2 (2–3 quesadillas)',
+    servings: '2, with leftovers',
     minutes: 22,
     priority: 48,
     heat: 'optional-side',
@@ -488,7 +488,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Freezer pull — calm shared plate.',
     intro:
       'Thaw salmon, cook rice, sear or roast the fish until just opaque, romaine on the side. Quiet, mild, good for both of you. Lemon if you have it.',
-    servings: '2',
+    servings: '2, with leftovers',
     minutes: 35,
     priority: 42,
     heat: 'none',
@@ -530,7 +530,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Use the musubi shaper. Pantry classic.',
     intro:
       'Pantry comfort: caramelized Spam, warm rice, seaweed wrap, musubi shaper for clean bricks. Mild, salty, snacky-dinner energy.',
-    servings: '4–6 musubi (2 people)',
+    servings: '4–6 musubi (2 people, leftovers OK)',
     minutes: 30,
     priority: 36,
     heat: 'none',
@@ -572,7 +572,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Thaw chicken breast ahead if frozen.',
     intro:
       'Creamy alfredo, sliced pan-cooked chicken, optional broccoli in the pasta water. Mild shared pasta — thaw the chicken earlier so dinner isn’t a 90-minute saga.',
-    servings: '2–3',
+    servings: '2, with leftovers',
     minutes: 40,
     priority: 40,
     heat: 'none',
@@ -614,7 +614,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Fast after a thaw. Mild; flakes optional for Drew.',
     intro:
       'Thin lamb rolls love a screaming-hot pan. Quick sear, soft peppers and onion, rice underneath. Keep the stir-fry mild; chili flakes stay on Drew’s side.',
-    servings: '2',
+    servings: '2, with leftovers',
     minutes: 22,
     priority: 34,
     heat: 'optional-side',
@@ -654,7 +654,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Pantry backup dinner.',
     intro:
       'Pantry hero: tuna, macaroni, something creamy or tomato-y, cheddar on top, bake until bubbly. Not fancy — reliably dinner.',
-    servings: '2–3',
+    servings: '2, with leftovers',
     minutes: 40,
     priority: 32,
     heat: 'none',
@@ -696,7 +696,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Use steak weight + thermometer. Mild rub.',
     intro:
       'Thaw steaks, season simply, sear hard (steak weight helps), rest properly. Peppers and onion in the same pan afterward. Mild rub only — this is shared.',
-    servings: '2',
+    servings: '2, with leftovers',
     minutes: 35,
     priority: 28,
     heat: 'none',
@@ -742,7 +742,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Air-fryer reset night.',
     intro:
       'No shame dinner: air-fryer nuggets, reheated mash, quick romaine. Reset night that still uses what’s on hand.',
-    servings: '2',
+    servings: '2, with leftovers',
     minutes: 20,
     priority: 55,
     heat: 'none',
@@ -778,7 +778,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Great as Drew’s lunch.',
     intro:
       'Holiday leftovers deserve better than a sad cold scoop. Reheat until properly hot, keep stuffing moist, pack for Drew’s lunch or eat as a lazy plate.',
-    servings: '1–2',
+    servings: '2, with leftovers',
     mealType: 'lunch',
     forWhom: 'drew',
     minutes: 10,
@@ -816,7 +816,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Drew-leaning lunch or lazy dinner.',
     intro:
       'Toast an everything bagel, stack turkey deli and cheddar, mayo/mustard as you like. Ten-minute lunch that still feels like a decision.',
-    servings: '1',
+    servings: '2, with leftovers',
     mealType: 'lunch',
     forWhom: 'drew',
     minutes: 10,
@@ -854,7 +854,7 @@ export const SEED_RECIPES: Recipe[] = [
     notes: 'Mild shared pasta from freezer beef.',
     intro:
       'Brown thawed ground beef with onion, simmer in garlic marinara, toss with macaroni. Weeknight classic, shared-mild — no chili in the pot.',
-    servings: '2–3',
+    servings: '2, with leftovers',
     minutes: 35,
     priority: 44,
     heat: 'none',

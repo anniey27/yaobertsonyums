@@ -385,6 +385,8 @@ export function mergeHousehold(
       'minutes',
       'steps',
       'assignedBy',
+      'consumedItems',
+      'partialItemIds',
     ],
     localBy,
     remoteBy ?? remotePayload.lastEditedBy,

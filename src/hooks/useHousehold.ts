@@ -3,7 +3,7 @@ import { createSeedState } from '../data/seed'
 import { mondayOf } from '../lib/dates'
 import type { SyncConflict } from '../lib/merge'
 import { mergeHousehold, toPayloadFromState } from '../lib/merge'
-import { normalizeMeal } from '../lib/meals'
+import { normalizeMeal, restoreConsumedItems } from '../lib/meals'
 import { clearSession, loadSession, saveSession, type Session } from '../lib/session'
 import { loadState, resetToSeed, saveState } from '../lib/storage'
 import { householdExists, pullHousehold, pushHousehold } from '../lib/sync'
@@ -501,17 +501,34 @@ export function useHousehold() {
     )
     update((prev) => {
       const others = prev.weekPlan.filter((m) => m.id !== normalized.id)
-      const filtered = others.filter(
+      const replaced = others.filter(
         (m) =>
-          !(
-            m.day === normalized.day &&
-            m.mealType === normalized.mealType &&
-            m.forWhom === normalized.forWhom &&
-            m.slotKind === normalized.slotKind
-          ),
+          m.day === normalized.day &&
+          m.mealType === normalized.mealType &&
+          m.forWhom === normalized.forWhom &&
+          m.slotKind === normalized.slotKind,
       )
+      const filtered = others.filter((m) => !replaced.some((r) => r.id === m.id))
+
+      // Free anything the replaced slot had taken, then apply this meal’s consumption.
+      let inventory = replaced.reduce((inv, old) => restoreConsumedItems(inv, old), prev.inventory)
+      if (normalized.slotKind === 'meal') {
+        const drop = new Set((normalized.consumedItems ?? []).map((i) => i.id))
+        inventory = inventory.filter((i) => !drop.has(i.id))
+        const partial = new Set(normalized.partialItemIds ?? [])
+        if (partial.size) {
+          inventory = inventory.map((i) => {
+            if (!partial.has(i.id)) return i
+            const tag = '[partial use planned]'
+            if (i.notes?.includes(tag)) return i
+            return { ...i, notes: i.notes ? `${i.notes} ${tag}` : tag }
+          })
+        }
+      }
+
       return {
         ...prev,
+        inventory,
         weekPlan: [...filtered, normalized].sort((a, b) => {
           const day = a.day.localeCompare(b.day)
           if (day !== 0) return day
@@ -523,10 +540,15 @@ export function useHousehold() {
   }
 
   function clearMeal(id: string) {
-    update((prev) => ({
-      ...prev,
-      weekPlan: prev.weekPlan.filter((m) => m.id !== id),
-    }))
+    update((prev) => {
+      const meal = prev.weekPlan.find((m) => m.id === id)
+      const inventory = meal ? restoreConsumedItems(prev.inventory, meal) : prev.inventory
+      return {
+        ...prev,
+        inventory,
+        weekPlan: prev.weekPlan.filter((m) => m.id !== id),
+      }
+    })
   }
 
   function shiftWeek(deltaWeeks: number) {
@@ -535,7 +557,10 @@ export function useHousehold() {
       const date = new Date(y, m - 1, d)
       date.setDate(date.getDate() + deltaWeeks * 7)
       const weekStart = mondayOf(date)
-      return { ...prev, weekStart, weekPlan: [] }
+      // Free everything reserved/consumed this week when the week rolls
+      let inventory = prev.inventory
+      for (const meal of prev.weekPlan) inventory = restoreConsumedItems(inventory, meal)
+      return { ...prev, weekStart, weekPlan: [], inventory }
     })
   }
 

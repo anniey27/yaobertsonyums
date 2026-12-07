@@ -11,7 +11,7 @@ type Props = {
 function who(p?: PersonId): string {
   if (p === 'annie') return 'Annie'
   if (p === 'drew') return 'Drew'
-  return 'Other phone'
+  return 'Other'
 }
 
 export function SyncConflictBanner({ conflicts, person, onDismiss, onTakeRemote }: Props) {
@@ -21,12 +21,7 @@ export function SyncConflictBanner({ conflicts, person, onDismiss, onTakeRemote 
   return (
     <aside className="sync-conflict-banner" role="status" aria-live="polite">
       <div className="sync-conflict-head">
-        <strong>Sync needs a look</strong>
-        <p>
-          Both of you edited the same field on {conflicts.length} item
-          {conflicts.length === 1 ? '' : 's'}. We kept {mine}’s value and noted the other in the item
-          notes.
-        </p>
+        <strong>Conflicts · {conflicts.length}</strong>
       </div>
       <ul className="sync-conflict-list">
         {conflicts.slice(0, 6).map((c) => (
@@ -49,9 +44,7 @@ export function SyncConflictBanner({ conflicts, person, onDismiss, onTakeRemote 
           </li>
         ))}
       </ul>
-      {conflicts.length > 6 && (
-        <p className="stat-line">+{conflicts.length - 6} more — check item notes for “[Also …]” tags.</p>
-      )}
+      {conflicts.length > 6 && <p className="stat-line">+{conflicts.length - 6} more</p>}
       <button type="button" className="btn" onClick={onDismiss}>
         Dismiss
       </button>

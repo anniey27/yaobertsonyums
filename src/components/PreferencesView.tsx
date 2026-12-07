@@ -9,7 +9,6 @@ type Props = {
   person: PersonId
   syncStatus: SyncStatus
   syncError: string | null
-  lastSyncedAt: string | null
   onSetPerson: (p: PersonId) => void
   onSyncNow: () => void
   onClearPerson: () => void
@@ -38,7 +37,6 @@ export function PreferencesView({
   person,
   syncStatus,
   syncError,
-  lastSyncedAt,
   onSetPerson,
   onSyncNow,
   onClearPerson,
@@ -87,65 +85,39 @@ export function PreferencesView({
   return (
     <section className="panel">
       <div className="section-head">
-        <div>
-          <h2>Annie, Drew & the pantry</h2>
-          <p>
-            How you both eat, the sauces you already own, and gear on the shelf — reference only, not
-            a daily checklist.
-          </p>
-        </div>
+        <h2>Us</h2>
       </div>
 
-      <div className="prefs-block sync-block">
-        <h3>Shared kitchen</h3>
-        <p className="stat-line">
-          Annie & Drew always share one notebook on this site — inventory, plan, favorites, leftovers.
-          This phone is <strong>{person === 'annie' ? 'Annie' : 'Drew'}</strong> (for who-did-it).
-        </p>
-        <div className="person-picker compact" role="group" aria-label="Who is using this phone">
+      <div className={`prefs-block sync-block person-${person}`}>
+        <div
+          className={`person-picker compact person-${person}`}
+          role="group"
+          aria-label="Who is using this phone"
+        >
           <button
             type="button"
-            className={person === 'annie' ? 'person-chip active' : 'person-chip'}
+            className={`person-chip annie ${person === 'annie' ? 'active' : ''}`}
+            aria-pressed={person === 'annie'}
             onClick={() => onSetPerson('annie')}
           >
             Annie
           </button>
           <button
             type="button"
-            className={person === 'drew' ? 'person-chip active' : 'person-chip'}
+            className={`person-chip drew ${person === 'drew' ? 'active' : ''}`}
+            aria-pressed={person === 'drew'}
             onClick={() => onSetPerson('drew')}
           >
             Drew
           </button>
         </div>
-        <p className="stat-line">
-          Sync:{' '}
-          {syncStatus === 'syncing'
-            ? 'updating…'
-            : syncStatus === 'ok'
-              ? 'up to date'
-              : syncStatus === 'offline'
-                ? 'offline — using this phone’s copy'
-                : syncStatus === 'error'
-                  ? 'couldn’t reach sync'
-                  : 'ready'}
-          {lastSyncedAt ? ` · last cloud edit ${new Date(lastSyncedAt).toLocaleString()}` : ''}
-        </p>
         {syncError && <p className="gate-error">{syncError}</p>}
         <div className="option-actions sync-actions">
           <button type="button" className="btn btn-primary" onClick={onSyncNow}>
-            Sync now
+            {syncStatus === 'syncing' ? 'Syncing…' : 'Sync now'}
           </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              if (window.confirm('Switch who this phone is? You’ll pick Annie or Drew again.')) {
-                onClearPerson()
-              }
-            }}
-          >
-            Change phone user
+          <button type="button" className="btn" onClick={() => onClearPerson()}>
+            Switch phone
           </button>
         </div>
       </div>
@@ -259,7 +231,6 @@ export function PreferencesView({
 
         <div className="prefs-block">
           <h3>Sauces & seasonings</h3>
-          <p className="stat-line">{staples.length} staples seeded — filter or add more anytime.</p>
           <div className="toolbar" style={{ marginTop: '0.5rem' }}>
             <button
               type="button"
@@ -320,11 +291,7 @@ export function PreferencesView({
         </div>
 
         <div className="prefs-block">
-          <h3>Gear we have</h3>
-          <p className="stat-line">
-            Just a household inventory ({equipment.length}) — rice cooker, air fryer, musubi shaper…
-            We assume you’ll grab whatever you need; no “pick utensils for tonight.”
-          </p>
+          <h3>Gear</h3>
           <div className="staple-list">
             {equipment.map((e) => (
               <span key={e.id} className="staple-pill">
@@ -350,18 +317,14 @@ export function PreferencesView({
           </form>
 
           <div className="danger-zone">
-            <p className="stat-line">
-              Reset reloads seeded inventory, Annie/Drew prefs, staples, equipment, and clears the week
-              plan.
-            </p>
             <button
               type="button"
               className="btn btn-danger"
               onClick={() => {
-                if (window.confirm('Reset household data to the latest seed?')) onReset()
+                if (window.confirm('Reset to seed data?')) onReset()
               }}
             >
-              Reset to seed data
+              Reset
             </button>
           </div>
         </div>

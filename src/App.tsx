@@ -142,8 +142,6 @@ export default function App() {
     return <HouseholdGate onChoosePerson={household.choosePerson} />
   }
 
-  const personLabel = household.session.person === 'annie' ? 'Annie' : 'Drew'
-
   if (activeRecipe) {
     return (
       <div className="app-shell recipe-shell">
@@ -166,43 +164,49 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
-      <header className="brand-hero">
-        <div className="brand-mark">
-          <h1>Yums</h1>
-          <span className="brand-dot" aria-hidden />
-        </div>
-        <div className="brand-session">
-          <div className="person-picker compact header-person" role="group" aria-label="Who is using this phone">
-            <button
-              type="button"
-              className={household.session.person === 'annie' ? 'person-chip active' : 'person-chip'}
-              onClick={() => household.setPerson('annie')}
-            >
-              Annie
-            </button>
-            <button
-              type="button"
-              className={household.session.person === 'drew' ? 'person-chip active' : 'person-chip'}
-              onClick={() => household.setPerson('drew')}
-            >
-              Drew
-            </button>
+    <div className={`app-shell person-${household.session.person}`}>
+      <header className={`brand-hero person-${household.session.person}`}>
+        <div className="brand-top">
+          <div className="brand-mark">
+            <h1>Yums</h1>
+            <span className="brand-dot" aria-hidden />
           </div>
-          <p className="sync-pill" title={household.syncError ?? undefined}>
-            {household.syncStatus === 'syncing'
-              ? 'Syncing…'
-              : household.syncStatus === 'error'
-                ? 'Sync issue'
-                : household.syncStatus === 'offline'
-                  ? 'Offline'
-                  : `Shared · ${personLabel}`}
-          </p>
+          <div className="brand-session">
+            <div
+              className={`person-picker compact header-person person-${household.session.person}`}
+              role="group"
+              aria-label="Who is using this phone"
+            >
+              <button
+                type="button"
+                className={`person-chip annie ${household.session.person === 'annie' ? 'active' : ''}`}
+                aria-pressed={household.session.person === 'annie'}
+                onClick={() => household.setPerson('annie')}
+              >
+                Annie
+              </button>
+              <button
+                type="button"
+                className={`person-chip drew ${household.session.person === 'drew' ? 'active' : ''}`}
+                aria-pressed={household.session.person === 'drew'}
+                onClick={() => household.setPerson('drew')}
+              >
+                Drew
+              </button>
+            </div>
+            {(household.syncStatus === 'syncing' ||
+              household.syncStatus === 'error' ||
+              household.syncStatus === 'offline') && (
+              <p className="sync-pill" title={household.syncError ?? undefined}>
+                {household.syncStatus === 'syncing'
+                  ? 'Syncing…'
+                  : household.syncStatus === 'error'
+                    ? 'Sync issue'
+                    : 'Offline'}
+              </p>
+            )}
+          </div>
         </div>
-        <p className="brand-tagline">
-          Annie & Drew’s kitchen notebook — what’s on hand, what you can cook, leftovers, and who
-          makes dinner.
-        </p>
       </header>
 
       <nav className="nav-tabs nav-tabs-top" aria-label="Main">
@@ -228,6 +232,7 @@ export default function App() {
         {tab === 'inventory' && (
           <InventoryView
             items={state.inventory}
+            plan={state.weekPlan}
             onAdd={household.addItem}
             onEdit={household.editItem}
             onRemove={household.removeItem}
@@ -274,7 +279,6 @@ export default function App() {
             person={household.session.person}
             syncStatus={household.syncStatus}
             syncError={household.syncError}
-            lastSyncedAt={household.lastSyncedAt}
             onSetPerson={household.setPerson}
             onSyncNow={household.syncNow}
             onClearPerson={household.clearPerson}

@@ -146,6 +146,10 @@ export type PlannedMeal = {
   assignedBy?: PersonId
   updatedBy?: PersonId
   updatedAt?: string
+  /** Full inventory rows removed when this meal was assigned (restored on clear). */
+  consumedItems?: InventoryItem[]
+  /** Inventory ids used only partially (half/splash) — left in kitchen. */
+  partialItemIds?: string[]
 }
 
 export type LeftoverLog = {

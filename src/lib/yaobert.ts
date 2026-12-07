@@ -1,5 +1,5 @@
 import { weekDays } from './dates'
-import { assignOptionToDay, listMealOptions, parseRecipePaste } from './meals'
+import { assignOptionConsuming, listMealOptions, parseRecipePaste } from './meals'
 import type {
   CookBy,
   InventoryItem,
@@ -288,7 +288,7 @@ export function yaobertRespond(message: string, ctx: YaobertContext): YaobertRep
       const mealType: MealType = /lunch/.test(lower) || option.mealType === 'lunch' ? 'lunch' : 'dinner'
       const forWhom: MealFor =
         mealType === 'lunch' ? (/annie/.test(lower) ? 'annie' : 'drew') : 'both'
-      const meal = assignOptionToDay(option, day, ctx.inventory, {
+      const { meal } = assignOptionConsuming(option, day, ctx.inventory, {
         mealType,
         forWhom,
         cookedBy,
@@ -298,7 +298,7 @@ export function yaobertRespond(message: string, ctx: YaobertContext): YaobertRep
           cookedBy !== 'either'
             ? ` — ${cookedBy === 'both' ? 'cook together' : cookedBy + ' cooks'}`
             : ''
-        }.`,
+        }. Kitchen inventory updated for what it uses.`,
         actions: [{ type: 'assign_meal', meal }],
       }
     }

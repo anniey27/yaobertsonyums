@@ -9,6 +9,7 @@ import type {
   PlannedMeal,
   PreferenceProfile,
   Recipe,
+  RecipeIngredient,
   SlotKind,
 } from '../types'
 
@@ -33,6 +34,145 @@ const STYLE_BIAS: Record<Recipe['style'], number> = {
 
 function availableIds(inventory: InventoryItem[]): Set<string> {
   return new Set(inventory.map((i) => i.id))
+}
+
+/** Inventory ids already claimed by planned cook slots (not TBD / dine-out). */
+export function reservedItemIds(
+  plan: PlannedMeal[],
+  exceptMealId?: string,
+): Set<string> {
+  const reserved = new Set<string>()
+  for (const meal of plan) {
+    if (exceptMealId && meal.id === exceptMealId) continue
+    if (meal.slotKind !== 'meal') continue
+    for (const id of meal.usesItemIds ?? []) reserved.add(id)
+  }
+  return reserved
+}
+
+export type ItemReservation = {
+  itemId: string
+  mealId: string
+  day: string
+  title: string
+}
+
+/** Map inventory id → which planned meal reserved it. */
+export function reservationsByItemId(
+  plan: PlannedMeal[],
+  exceptMealId?: string,
+): Map<string, ItemReservation> {
+  const map = new Map<string, ItemReservation>()
+  for (const meal of plan) {
+    if (exceptMealId && meal.id === exceptMealId) continue
+    if (meal.slotKind !== 'meal') continue
+    for (const id of meal.usesItemIds ?? []) {
+      if (!map.has(id)) {
+        map.set(id, { itemId: id, mealId: meal.id, day: meal.day, title: meal.title })
+      }
+    }
+  }
+  return map
+}
+
+/** Inventory still free for meal suggestions (excludes items reserved by the week plan). */
+export function inventoryAvailableForPlanning(
+  inventory: InventoryItem[],
+  plan: PlannedMeal[],
+  exceptMealId?: string,
+): InventoryItem[] {
+  const reserved = reservedItemIds(plan, exceptMealId)
+  if (reserved.size === 0) return inventory
+  return inventory.filter((i) => !reserved.has(i.id))
+}
+
+/** Half / splash / partial — stay in kitchen; full packs are removed on assign. */
+export function isPartialIngredientUse(ing: Pick<RecipeIngredient, 'amount' | 'optional'>): boolean {
+  if (ing.optional) return true
+  const amount = ing.amount?.toLowerCase() ?? ''
+  if (!amount) return false
+  return /half|½|1\s*\/\s*2|partial|splash|dash|pinch|drizzle|to taste|few |some |knob|pat of|teaspoon|tsp\b|1 tsp|1 teaspoon/.test(
+    amount,
+  )
+}
+
+export type ConsumeResult = {
+  inventory: InventoryItem[]
+  consumedItems: InventoryItem[]
+  usesItemIds: string[]
+  partialItemIds: string[]
+}
+
+/**
+ * Remove fully-used inventory rows for a recipe. Partial / half / optional lines stay put
+ * (noted in partialItemIds). Caller should restore `consumedItems` if the meal is cleared.
+ */
+export function consumeInventoryForOption(
+  inventory: InventoryItem[],
+  ingredients: RecipeIngredient[],
+): ConsumeResult {
+  const byId = new Map(inventory.map((i) => [i.id, i]))
+  const removeIds = new Set<string>()
+  const partialIds = new Set<string>()
+  const uses = new Set<string>()
+
+  for (const ing of ingredients) {
+    if (!ing.inventoryId) continue
+    if (!byId.has(ing.inventoryId)) continue
+    uses.add(ing.inventoryId)
+    if (isPartialIngredientUse(ing)) partialIds.add(ing.inventoryId)
+    else removeIds.add(ing.inventoryId)
+  }
+
+  // If the same item appears as both full and partial, full use wins (remove).
+  for (const id of removeIds) partialIds.delete(id)
+
+  const consumedItems = [...removeIds]
+    .map((id) => byId.get(id))
+    .filter((i): i is InventoryItem => !!i)
+    .map((i) => ({ ...i }))
+
+  const nextInventory = inventory
+    .filter((i) => !removeIds.has(i.id))
+    .map((i) => {
+      if (!partialIds.has(i.id)) return i
+      const tag = '[partial use planned]'
+      if (i.notes?.includes(tag)) return i
+      return {
+        ...i,
+        notes: i.notes ? `${i.notes} ${tag}` : tag,
+      }
+    })
+
+  return {
+    inventory: nextInventory,
+    consumedItems,
+    usesItemIds: [...uses],
+    partialItemIds: [...partialIds],
+  }
+}
+
+export function restoreConsumedItems(
+  inventory: InventoryItem[],
+  meal: PlannedMeal,
+): InventoryItem[] {
+  const existing = new Set(inventory.map((i) => i.id))
+  const restored = (meal.consumedItems ?? [])
+    .filter((i) => !existing.has(i.id))
+    .map((i) => ({ ...i }))
+  if (!restored.length && !(meal.partialItemIds ?? []).length) return inventory
+
+  const partial = new Set(meal.partialItemIds ?? [])
+  const cleaned = inventory.map((i) => {
+    if (!partial.has(i.id) || !i.notes?.includes('[partial use planned]')) return i
+    return {
+      ...i,
+      notes: i.notes
+        .replace(/\s*\[partial use planned\]/g, '')
+        .trim() || undefined,
+    }
+  })
+  return [...restored, ...cleaned]
 }
 
 function inventoryNameSet(inventory: InventoryItem[]): string[] {
@@ -407,6 +547,8 @@ export function normalizeMeal(meal: PlannedMeal): PlannedMeal {
     needsShopping: meal.needsShopping ?? [],
     notes: meal.notes ?? '',
     slotKind: inferred,
+    consumedItems: meal.consumedItems,
+    partialItemIds: meal.partialItemIds,
   }
 }
 
@@ -438,6 +580,23 @@ export function assignOptionToDay(
     ...extras,
     slotKind: extras?.slotKind ?? 'meal',
   })
+}
+
+/** Build meal + next inventory after consuming full-use ingredients. */
+export function assignOptionConsuming(
+  option: RankedMealOption,
+  day: string,
+  inventory: InventoryItem[],
+  extras?: Partial<PlannedMeal>,
+): { meal: PlannedMeal; inventory: InventoryItem[] } {
+  const consumed = consumeInventoryForOption(inventory, option.ingredients)
+  const meal = assignOptionToDay(option, day, inventory, {
+    ...extras,
+    usesItemIds: consumed.usesItemIds,
+    consumedItems: consumed.consumedItems,
+    partialItemIds: consumed.partialItemIds,
+  })
+  return { meal, inventory: consumed.inventory }
 }
 
 export function makeTbdSlot(

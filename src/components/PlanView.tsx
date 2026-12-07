@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDayLabel, weekDays } from '../lib/dates'
 import {
-  assignOptionToDay,
+  assignOptionConsuming,
+  inventoryAvailableForPlanning,
   listMealOptions,
   nextOptionsBatch,
   OPTIONS_BATCH,
@@ -64,13 +65,18 @@ export function PlanView({
   onPendingAssignHandled,
 }: Props) {
   const days = weekDays(weekStart)
+  /** Ingredients already assigned to a day are reserved — options score as if they’re gone. */
+  const freeInventory = useMemo(
+    () => inventoryAvailableForPlanning(inventory, plan),
+    [inventory, plan],
+  )
   const pool = useMemo(
-    () => listMealOptions(inventory, preferences, recipes, favorites),
-    [inventory, preferences, recipes, favorites],
+    () => listMealOptions(freeInventory, preferences, recipes, favorites),
+    [freeInventory, preferences, recipes, favorites],
   )
   const stretchPool = useMemo(
-    () => listMealOptions(inventory, preferences, recipes, favorites, { includeStretch: true }),
-    [inventory, preferences, recipes, favorites],
+    () => listMealOptions(freeInventory, preferences, recipes, favorites, { includeStretch: true }),
+    [freeInventory, preferences, recipes, favorites],
   )
 
   const [activeIds, setActiveIds] = useState<string[]>([])
@@ -158,13 +164,12 @@ export function PlanView({
   function confirmAssign(e: React.FormEvent) {
     e.preventDefault()
     if (!assigning || !assignDay) return
-    onSaveMeal(
-      assignOptionToDay(assigning, assignDay, inventory, {
-        mealType: assignType,
-        forWhom: assignType === 'dinner' ? 'both' : assignFor,
-        cookedBy: assignCook,
-      }),
-    )
+    const { meal } = assignOptionConsuming(assigning, assignDay, inventory, {
+      mealType: assignType,
+      forWhom: assignType === 'dinner' ? 'both' : assignFor,
+      cookedBy: assignCook,
+    })
+    onSaveMeal(meal)
     const label = formatDayLabel(assignDay)
     setJustAssigned(`${assigning.title} → ${label.weekday} ${label.date}`)
     setAssigning(null)
@@ -194,7 +199,7 @@ export function PlanView({
     // Prefer unused strict pool, then stretch (more recipes that need a grocery or two), then improv
     const { added: fromStrict, improvised: noneYet } = nextOptionsBatch(
       pool,
-      inventory,
+      freeInventory,
       activeIds,
       declinedSet,
       nextRound,
@@ -211,7 +216,7 @@ export function PlanView({
     if (added.length < OPTIONS_BATCH) {
       const more = nextOptionsBatch(
         [],
-        inventory,
+        freeInventory,
         [...activeIds, ...added.map((a) => a.id)],
         declinedSet,
         nextRound,
@@ -239,13 +244,7 @@ export function PlanView({
   return (
     <section className="panel plan-panel">
       <div className="section-head">
-        <div>
-          <h2>Cook from what you have</h2>
-          <p>
-            Browse meal options, Assign a day when you’re ready, or open Steps for the full recipe.
-            Add more anytime; Decline removes one you don’t want. Your week lives on Calendar.
-          </p>
-        </div>
+        <h2>Plan</h2>
       </div>
 
       {justAssigned && (
@@ -427,7 +426,6 @@ export function PlanView({
           <button type="button" className="btn btn-primary refresh-btn" onClick={refreshMore}>
             Add more
           </button>
-          <p className="stat-line">Keeps your list and appends new ideas.</p>
         </div>
 
         <div className="leftover-panel">
