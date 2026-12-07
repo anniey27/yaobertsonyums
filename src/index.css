@@ -1877,13 +1877,6 @@ textarea {
   font-size: 0.9rem;
 }
 
-.brand-session {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.55rem 0.75rem;
-}
-
 .header-person .person-chip {
   min-height: 42px;
   min-width: 5.5rem;
@@ -1895,6 +1888,11 @@ textarea {
   margin: 0;
   font-size: 0.82rem;
   color: var(--muted);
+}
+
+.sync-pill-below {
+  margin-top: -0.15rem;
+  margin-bottom: 0.15rem;
 }
 
 .sync-block {

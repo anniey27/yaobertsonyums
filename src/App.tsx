@@ -171,38 +171,36 @@ export default function App() {
             <h1>Yums</h1>
             <span className="brand-dot" aria-hidden />
           </div>
-          <div className="brand-session">
-            <div className="person-picker compact header-person" role="group" aria-label="Who is using this phone">
-              <button
-                type="button"
-                className={`person-chip annie ${household.session.person === 'annie' ? 'active' : ''}`}
-                aria-pressed={household.session.person === 'annie'}
-                onClick={() => household.setPerson('annie')}
-              >
-                Annie
-              </button>
-              <button
-                type="button"
-                className={`person-chip drew ${household.session.person === 'drew' ? 'active' : ''}`}
-                aria-pressed={household.session.person === 'drew'}
-                onClick={() => household.setPerson('drew')}
-              >
-                Drew
-              </button>
-            </div>
-            {(household.syncStatus === 'syncing' ||
-              household.syncStatus === 'error' ||
-              household.syncStatus === 'offline') && (
-              <p className="sync-pill" title={household.syncError ?? undefined}>
-                {household.syncStatus === 'syncing'
-                  ? 'Syncing…'
-                  : household.syncStatus === 'error'
-                    ? 'Sync issue'
-                    : 'Offline'}
-              </p>
-            )}
+          <div className="person-picker compact header-person" role="group" aria-label="Who is using this phone">
+            <button
+              type="button"
+              className={`person-chip annie ${household.session.person === 'annie' ? 'active' : ''}`}
+              aria-pressed={household.session.person === 'annie'}
+              onClick={() => household.setPerson('annie')}
+            >
+              Annie
+            </button>
+            <button
+              type="button"
+              className={`person-chip drew ${household.session.person === 'drew' ? 'active' : ''}`}
+              aria-pressed={household.session.person === 'drew'}
+              onClick={() => household.setPerson('drew')}
+            >
+              Drew
+            </button>
           </div>
         </div>
+        {(household.syncStatus === 'syncing' ||
+          household.syncStatus === 'error' ||
+          household.syncStatus === 'offline') && (
+          <p className="sync-pill sync-pill-below" title={household.syncError ?? undefined}>
+            {household.syncStatus === 'syncing'
+              ? 'Syncing…'
+              : household.syncStatus === 'error'
+                ? 'Sync issue'
+                : 'Offline'}
+          </p>
+        )}
       </header>
 
       <nav className="nav-tabs nav-tabs-top" aria-label="Main">
