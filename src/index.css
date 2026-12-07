@@ -18,11 +18,13 @@
   --line: rgba(55, 40, 55, 0.14);
   --shadow: 0 16px 40px rgba(55, 40, 70, 0.1);
   --radius: 16px;
-  --font-display: 'Bodoni Moda', 'Didot', 'Times New Roman', serif;
-  --font-body: 'Karla', 'Gill Sans', 'Trebuchet MS', sans-serif;
+  --font-display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --font-body: 'Source Serif 4', 'Source Serif Pro', Georgia, serif;
   color: var(--ink);
   background: var(--paper);
   font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
