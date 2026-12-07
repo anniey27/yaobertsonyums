@@ -119,7 +119,7 @@ function mergeById<T extends { id: string } & RowMeta>(
     }
 
     const merged = { ...localItem } as T
-    let notesTouched = false
+    const pendingNotes: Array<{ field: string; remoteValue: string; remoteBy?: PersonId }> = []
 
     for (const field of fields) {
       const result = mergeField(base?.[field], localItem[field], remoteItem[field])
@@ -135,19 +135,23 @@ function mergeById<T extends { id: string } & RowMeta>(
           localBy: localItem.updatedBy ?? localBy,
           remoteBy: remoteItem.updatedBy ?? remoteBy,
         })
-        // Keep local field; also record remote in notes when notes exists or for inventory-like rows
-        if ('notes' in merged) {
-          ;(merged as { notes?: string }).notes = appendConflictNote(
-            (merged as { notes?: string }).notes,
-            field,
-            stableString(remoteItem[field]),
-            remoteItem.updatedBy ?? remoteBy,
-          )
-          notesTouched = true
-        }
+        // Keep local field value; queue a note so both stay visible after all fields merge
+        pendingNotes.push({
+          field,
+          remoteValue: stableString(remoteItem[field]),
+          remoteBy: remoteItem.updatedBy ?? remoteBy,
+        })
       } else if (result.value !== undefined) {
         ;(merged as Record<string, unknown>)[field] = result.value
       }
+    }
+
+    if (pendingNotes.length) {
+      let notes = (merged as T & { notes?: string }).notes
+      for (const n of pendingNotes) {
+        notes = appendConflictNote(notes, n.field, n.remoteValue, n.remoteBy)
+      }
+      ;(merged as T & { notes?: string }).notes = notes
     }
 
     // Prefer newer updatedAt / keep both editors visible
@@ -160,7 +164,7 @@ function mergeById<T extends { id: string } & RowMeta>(
       merged.updatedAt = localItem.updatedAt ?? remoteItem.updatedAt
       merged.updatedBy = localItem.updatedBy ?? localBy ?? remoteItem.updatedBy
     }
-    if (notesTouched && !merged.updatedBy) merged.updatedBy = localBy
+    if (pendingNotes.length && !merged.updatedBy) merged.updatedBy = localBy
 
     items.push(merged)
   }
