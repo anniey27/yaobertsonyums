@@ -249,6 +249,7 @@ export default function App() {
             onLogLeftover={household.logLeftover}
             onRemoveLeftover={household.removeLeftover}
             onAddRecipe={household.addRecipe}
+            onAddItem={household.addItem}
             onGoToCalendar={() => setTab('calendar')}
             onOpenRecipe={openRecipe}
             pendingAssignId={pendingAssignId}

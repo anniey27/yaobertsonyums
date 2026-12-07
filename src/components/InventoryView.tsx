@@ -2,7 +2,14 @@ import { useMemo, useState } from 'react'
 import { daysSince, formatDayLabel } from '../lib/dates'
 import { FOOD_TYPE_LABEL, FOOD_TYPES, inferFoodType, type FoodType } from '../lib/foodType'
 import { reservationsByItemId } from '../lib/meals'
-import type { InventoryItem, Location, PlannedMeal, Urgency } from '../types'
+import {
+  LOCATION_LABEL,
+  LOCATIONS,
+  type InventoryItem,
+  type Location,
+  type PlannedMeal,
+  type Urgency,
+} from '../types'
 
 type Props = {
   items: InventoryItem[]
@@ -12,7 +19,6 @@ type Props = {
   onRemove: (id: string) => void
 }
 
-const LOCATIONS: Location[] = ['fridge', 'freezer', 'pantry']
 const URGENCIES: Urgency[] = ['use-soon', 'this-week', 'fine', 'staple']
 
 type GroupMode = 'location' | 'food'
@@ -72,16 +78,17 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
     }
     return LOCATIONS.map((loc) => ({
       key: loc,
-      label: loc,
+      label: LOCATION_LABEL[loc],
       items: filtered.filter((i) => i.location === loc),
     })).filter((g) => g.items.length > 0)
   }, [filtered, groupMode])
 
   const useSoonCount = items.filter((i) => i.urgency === 'use-soon').length
+  const needCount = items.filter((i) => i.location === 'to-shop').length
 
-  function openAdd() {
+  function openAdd(defaults?: Partial<typeof emptyForm>) {
     setEditingId(null)
-    setForm(emptyForm)
+    setForm({ ...emptyForm, ...defaults })
     setShowForm(true)
   }
 
@@ -117,19 +124,23 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
   function renderRow(item: InventoryItem) {
     const age = daysSince(item.addedAt)
     const food = inferFoodType(item)
+    const isNeed = item.location === 'to-shop'
     return (
       <article
         key={item.id}
-        className={`inv-row urgency-${item.urgency}${reserved.has(item.id) ? ' reserved' : ''}`}
+        className={`inv-row urgency-${item.urgency}${reserved.has(item.id) ? ' reserved' : ''}${isNeed ? ' need-row' : ''}`}
       >
         <div className="inv-main">
           <div className="inv-name">{item.name}</div>
           <div className="inv-meta">
-            <span className="badge badge-loc">{item.location}</span>
+            <span className={`badge badge-loc${isNeed ? ' badge-need' : ''}`}>
+              {LOCATION_LABEL[item.location]}
+            </span>
             {groupMode === 'location' && (
               <span className="badge badge-food">{FOOD_TYPE_LABEL[food]}</span>
             )}
-            <span className={`badge badge-${item.urgency}`}>{item.urgency}</span>
+            {!isNeed && <span className={`badge badge-${item.urgency}`}>{item.urgency}</span>}
+            {isNeed && <span className="badge badge-need">Need</span>}
             {item.isLeftover ? <span className="badge badge-this-week">leftover</span> : null}
             {reserved.has(item.id) && (
               <span className="badge badge-reserved">
@@ -137,14 +148,24 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
               </span>
             )}
             <span>{item.quantity}</span>
-            <span>
-              {age === 0 ? 'added today' : age === 1 ? '1 day in' : `${age} days in`}
-            </span>
+            {!isNeed && (
+              <span>
+                {age === 0 ? 'added today' : age === 1 ? '1 day in' : `${age} days in`}
+              </span>
+            )}
             {item.leftoverFromMeal ? <span>from {item.leftoverFromMeal}</span> : null}
             {item.notes ? <span>{item.notes}</span> : null}
           </div>
         </div>
         <div className="inv-actions">
+          {isNeed && (
+            <button
+              type="button"
+              onClick={() => onEdit(item.id, { location: 'fridge', quantity: '1', notes: undefined })}
+            >
+              Got it
+            </button>
+          )}
           <button type="button" onClick={() => openEdit(item)}>
             Edit
           </button>
@@ -159,10 +180,25 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
   return (
     <section className="panel">
       <div className="section-head kitchen-head">
-        <h2>Kitchen{useSoonCount > 0 ? ` · ${useSoonCount} soon` : ''}</h2>
-        <button type="button" className="btn btn-primary" onClick={openAdd}>
-          Add item
-        </button>
+        <h2>
+          Kitchen
+          {useSoonCount > 0 ? ` · ${useSoonCount} soon` : ''}
+          {needCount > 0 ? ` · ${needCount} need` : ''}
+        </h2>
+        <div className="kitchen-head-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() =>
+              openAdd({ location: 'to-shop', quantity: 'need', urgency: 'use-soon', notes: 'Need to buy' })
+            }
+          >
+            Need item
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => openAdd()}>
+            Add item
+          </button>
+        </div>
       </div>
 
       <div className="kitchen-search">
@@ -202,7 +238,7 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
                 className={`filter-chip ${locationFilter === loc ? 'active' : ''}`}
                 onClick={() => setLocationFilter(loc)}
               >
-                {loc === 'all' ? 'All places' : loc}
+                {loc === 'all' ? 'All places' : LOCATION_LABEL[loc]}
               </button>
             ))
           : (['all', ...FOOD_TYPES] as const).map((type) => (
@@ -249,7 +285,7 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
               >
                 {LOCATIONS.map((l) => (
                   <option key={l} value={l}>
-                    {l}
+                    {LOCATION_LABEL[l]}
                   </option>
                 ))}
               </select>
@@ -259,7 +295,7 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
               <input
                 value={form.quantity}
                 onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))}
-                placeholder="1 pack"
+                placeholder={form.location === 'to-shop' ? 'need' : '1 pack'}
               />
             </label>
             <label className="field">

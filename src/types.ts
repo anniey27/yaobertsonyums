@@ -1,6 +1,16 @@
 export type PersonId = 'annie' | 'drew'
 
-export type Location = 'fridge' | 'freezer' | 'pantry'
+/** Physical places plus a shopping list bucket for need-to-buy items. */
+export type Location = 'fridge' | 'freezer' | 'pantry' | 'to-shop'
+
+export const LOCATIONS: Location[] = ['fridge', 'freezer', 'pantry', 'to-shop']
+
+export const LOCATION_LABEL: Record<Location, string> = {
+  fridge: 'fridge',
+  freezer: 'freezer',
+  pantry: 'pantry',
+  'to-shop': 'Need / to-shop',
+}
 
 export type Urgency = 'use-soon' | 'this-week' | 'fine' | 'staple'
 

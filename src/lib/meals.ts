@@ -607,6 +607,7 @@ export function assignOptionConsuming(
 /**
  * Manual dinner they already know — pick kitchen ingredients (incl. leftovers),
  * deduct with the same consume / partial rules as assign, servings 2.
+ * To-shop / need-to-buy lines stay on the shopping list (not deducted).
  */
 export function assignManualDinnerConsuming(
   input: {
@@ -623,9 +624,24 @@ export function assignManualDinnerConsuming(
 ): { meal: PlannedMeal; inventory: InventoryItem[] } {
   const mealType = input.mealType ?? 'dinner'
   const forWhom = input.forWhom ?? (mealType === 'lunch' ? 'drew' : 'both')
-  const consumed = consumeInventoryForOption(inventory, input.ingredients)
   const byId = new Map(inventory.map((i) => [i.id, i]))
-  const leftoverNames = input.ingredients
+
+  const onHandIngredients = input.ingredients.filter((ing) => {
+    if (!ing.inventoryId) return false
+    const row = byId.get(ing.inventoryId)
+    return !!row && row.location !== 'to-shop'
+  })
+  const needNames = input.ingredients
+    .filter((ing) => {
+      if (ing.optional) return false
+      if (!ing.inventoryId) return true
+      return byId.get(ing.inventoryId)?.location === 'to-shop'
+    })
+    .map((ing) => ing.name.trim())
+    .filter(Boolean)
+
+  const consumed = consumeInventoryForOption(inventory, onHandIngredients)
+  const leftoverNames = onHandIngredients
     .filter((ing) => {
       if (!ing.inventoryId) return /leftover/i.test(ing.name)
       return !!byId.get(ing.inventoryId)?.isLeftover
@@ -639,6 +655,9 @@ export function assignManualDinnerConsuming(
   if (leftoverNames.length) {
     notesParts.push(`Using leftovers: ${leftoverNames.join(', ')}.`)
   }
+  if (needNames.length) {
+    notesParts.push(`Need to buy: ${needNames.join(', ')}.`)
+  }
 
   const meal = normalizeMeal({
     id: `${mealType}-${input.day}-manual-${Date.now().toString(36).slice(-4)}`,
@@ -649,9 +668,7 @@ export function assignManualDinnerConsuming(
     title: input.title.trim(),
     notes: notesParts.join(' '),
     usesItemIds: consumed.usesItemIds,
-    needsShopping: input.ingredients
-      .filter((ing) => !ing.inventoryId && !ing.optional)
-      .map((ing) => ing.name),
+    needsShopping: [...new Set(needNames)],
     ideaKey: `manual-${input.title.trim().toLowerCase().replace(/\s+/g, '-')}`,
     minutes: input.minutes,
     consumedItems: consumed.consumedItems,
@@ -659,6 +676,21 @@ export function assignManualDinnerConsuming(
     slotKind: 'meal',
   })
   return { meal, inventory: consumed.inventory }
+}
+
+/** Create a need-to-buy inventory row (to-shop location). */
+export function makeNeedToBuyItem(
+  name: string,
+  extras?: Partial<Omit<InventoryItem, 'id' | 'name' | 'location'>>,
+): Omit<InventoryItem, 'id' | 'addedAt'> & { id?: string } {
+  return {
+    name: name.trim(),
+    location: 'to-shop',
+    quantity: extras?.quantity ?? 'need',
+    urgency: extras?.urgency ?? 'use-soon',
+    notes: extras?.notes ?? 'Need to buy',
+    isLeftover: false,
+  }
 }
 
 export function makeTbdSlot(

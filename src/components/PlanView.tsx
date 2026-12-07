@@ -5,6 +5,7 @@ import {
   assignOptionConsuming,
   inventoryAvailableForPlanning,
   listMealOptions,
+  makeNeedToBuyItem,
   nextOptionsBatch,
   OPTIONS_BATCH,
   reservationsByItemId,
@@ -43,6 +44,9 @@ type Props = {
   }) => void
   onRemoveLeftover: (id: string) => void
   onAddRecipe?: (recipe: Recipe) => void
+  onAddItem?: (
+    item: Omit<InventoryItem, 'id' | 'addedAt'>,
+  ) => InventoryItem | void
   onGoToCalendar?: () => void
   onOpenRecipe?: (id: string) => void
   pendingAssignId?: string | null
@@ -62,6 +66,7 @@ export function PlanView({
   onLogLeftover,
   onRemoveLeftover,
   onAddRecipe,
+  onAddItem,
   onGoToCalendar,
   onOpenRecipe,
   pendingAssignId,
@@ -142,22 +147,31 @@ export function PlanView({
   const [manualFor, setManualFor] = useState<MealFor>('both')
   const [manualCook, setManualCook] = useState<CookBy>('either')
   const [manualPickIds, setManualPickIds] = useState<string[]>([])
+  const [manualNeedIds, setManualNeedIds] = useState<string[]>([])
   const [manualExtra, setManualExtra] = useState('')
   const [manualNotes, setManualNotes] = useState('')
   const [manualKitchenQuery, setManualKitchenQuery] = useState('')
 
-  /** Full kitchen for Manual dinner — do not hide reserved / planned items (Kitchen still has them). */
+  const onHandInventory = useMemo(
+    () => inventory.filter((i) => i.location !== 'to-shop'),
+    [inventory],
+  )
+  const needInventory = useMemo(
+    () => inventory.filter((i) => i.location === 'to-shop'),
+    [inventory],
+  )
+
+  /** Full on-hand kitchen — includes reserved/planned items (do not use freeInventory). */
   const manualKitchenItems = useMemo(() => {
     const reserved = reservationsByItemId(plan)
     const q = manualKitchenQuery.trim().toLowerCase()
-    return [...inventory]
+    return [...onHandInventory]
       .filter((i) => {
         if (!q) return true
         const hay = `${i.name} ${i.notes ?? ''} ${i.quantity} ${i.location}`.toLowerCase()
         return hay.includes(q)
       })
       .sort((a, b) => {
-        // Keep picks findable: use-soon first, then A–Z (broccoli near the top when urgent)
         const urg =
           (a.urgency === 'use-soon' ? 0 : a.urgency === 'this-week' ? 1 : 2) -
           (b.urgency === 'use-soon' ? 0 : b.urgency === 'this-week' ? 1 : 2)
@@ -168,7 +182,12 @@ export function PlanView({
         item,
         reserved: reserved.get(item.id) ?? null,
       }))
-  }, [inventory, plan, manualKitchenQuery])
+  }, [onHandInventory, plan, manualKitchenQuery])
+
+  const kitchenSearchMiss =
+    manualKitchenQuery.trim().length > 0 &&
+    manualKitchenItems.length === 0 &&
+    !onHandInventory.some((i) => i.name.toLowerCase() === manualKitchenQuery.trim().toLowerCase())
 
   const visibleOptions = useMemo(() => {
     if (filter === 'favorites') return favoriteOptions
@@ -221,6 +240,7 @@ export function PlanView({
     setManualFor('both')
     setManualCook('either')
     setManualPickIds([])
+    setManualNeedIds([])
     setManualExtra('')
     setManualNotes('')
     setManualKitchenQuery('')
@@ -230,9 +250,63 @@ export function PlanView({
     setManualPickIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
   }
 
+  function toggleManualNeed(id: string) {
+    setManualNeedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
+  }
+
+  function appendNeedName(name: string) {
+    const clean = name.trim()
+    if (!clean) return
+    setManualExtra((prev) => {
+      const parts = prev
+        .split(/,|\n/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+      if (parts.some((p) => p.toLowerCase() === clean.toLowerCase())) return prev
+      return parts.length ? `${parts.join(', ')}, ${clean}` : clean
+    })
+  }
+
   function confirmManual(e: React.FormEvent) {
     e.preventDefault()
     if (!manualTitle.trim() || !manualDay) return
+
+    const newNeedNames = manualExtra
+      .split(/,|\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+
+    // Persist new need-to-buy rows in Kitchen (to-shop), then attach to the meal.
+    const createdNeeds: RecipeIngredient[] = []
+    for (const name of newNeedNames) {
+      const existing =
+        needInventory.find((i) => i.name.toLowerCase() === name.toLowerCase()) ||
+        onHandInventory.find((i) => i.name.toLowerCase() === name.toLowerCase())
+      if (existing) {
+        if (existing.location === 'to-shop') {
+          createdNeeds.push({
+            name: existing.name,
+            amount: existing.quantity,
+            inventoryId: existing.id,
+          })
+        } else if (!manualPickIds.includes(existing.id)) {
+          // Already on hand — treat as a kitchen pick instead of a shop need.
+          createdNeeds.push({
+            name: existing.name,
+            amount: existing.quantity,
+            inventoryId: existing.id,
+          })
+        }
+        continue
+      }
+      const created = onAddItem?.(makeNeedToBuyItem(name))
+      createdNeeds.push(
+        created
+          ? { name: created.name, amount: created.quantity, inventoryId: created.id }
+          : { name },
+      )
+    }
+
     const fromKitchen: RecipeIngredient[] = manualPickIds
       .map((id) => inventory.find((i) => i.id === id))
       .filter((i): i is InventoryItem => !!i)
@@ -241,16 +315,20 @@ export function PlanView({
         amount: i.quantity,
         inventoryId: i.id,
       }))
-    const extras: RecipeIngredient[] = manualExtra
-      .split(/,|\n/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((name) => ({ name }))
+    const fromNeedList: RecipeIngredient[] = manualNeedIds
+      .map((id) => inventory.find((i) => i.id === id))
+      .filter((i): i is InventoryItem => !!i)
+      .map((i) => ({
+        name: i.name,
+        amount: i.quantity,
+        inventoryId: i.id,
+      }))
+
     const { meal } = assignManualDinnerConsuming(
       {
         title: manualTitle.trim(),
         day: manualDay,
-        ingredients: [...fromKitchen, ...extras],
+        ingredients: [...fromKitchen, ...fromNeedList, ...createdNeeds],
         mealType: manualType,
         forWhom: manualType === 'dinner' ? 'both' : manualFor,
         cookedBy: manualCook,
@@ -762,7 +840,7 @@ export function PlanView({
                 <div className="manual-kitchen-head">
                   <span>From the kitchen</span>
                   <span className="hint">
-                    {manualKitchenItems.length} of {inventory.length} shown
+                    {manualKitchenItems.length} of {onHandInventory.length} shown
                   </span>
                 </div>
                 <input
@@ -795,22 +873,65 @@ export function PlanView({
                       </label>
                     )
                   })}
-                  {inventory.length === 0 && (
-                    <p className="stat-line">Kitchen is empty — add items in Kitchen, or type extras below.</p>
+                  {onHandInventory.length === 0 && (
+                    <p className="stat-line">
+                      Nothing on hand — mark what you Need below, or add items in Kitchen.
+                    </p>
                   )}
-                  {inventory.length > 0 && manualKitchenItems.length === 0 && (
-                    <p className="stat-line">No kitchen items match “{manualKitchenQuery.trim()}”.</p>
+                  {onHandInventory.length > 0 && manualKitchenItems.length === 0 && (
+                    <p className="stat-line">No on-hand items match “{manualKitchenQuery.trim()}”.</p>
                   )}
                 </div>
+                {kitchenSearchMiss && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary manual-need-quick"
+                    onClick={() => {
+                      appendNeedName(manualKitchenQuery.trim())
+                      setManualKitchenQuery('')
+                    }}
+                  >
+                    Need {manualKitchenQuery.trim()}
+                  </button>
+                )}
               </div>
-              <label className="field" style={{ gridColumn: '1 / -1' }}>
-                Not in kitchen yet <span className="hint">(optional extras)</span>
-                <input
-                  value={manualExtra}
-                  onChange={(e) => setManualExtra(e.target.value)}
-                  placeholder="soy sauce, sesame oil"
-                />
-              </label>
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <div className="manual-kitchen-head">
+                  <span>Need to buy</span>
+                  <span className="hint">to-shop list</span>
+                </div>
+                {needInventory.length > 0 && (
+                  <div className="manual-ing-list">
+                    {needInventory.map((item) => {
+                      const checked = manualNeedIds.includes(item.id)
+                      return (
+                        <label
+                          key={item.id}
+                          className={`manual-ing-chip need-chip${checked ? ' on' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleManualNeed(item.id)}
+                          />
+                          <span>
+                            Need {item.name}
+                            <em>{item.quantity}</em>
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                )}
+                <label className="field" style={{ marginTop: '0.45rem' }}>
+                  Add needs <span className="hint">(comma-separated)</span>
+                  <input
+                    value={manualExtra}
+                    onChange={(e) => setManualExtra(e.target.value)}
+                    placeholder="broccoli, soy sauce"
+                  />
+                </label>
+              </div>
               <label className="field" style={{ gridColumn: '1 / -1' }}>
                 Notes <span className="hint">(optional)</span>
                 <input

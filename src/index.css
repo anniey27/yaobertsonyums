@@ -391,6 +391,22 @@ a {
   color: var(--forest-deep);
 }
 
+.badge-need {
+  background: rgba(194, 110, 140, 0.22);
+  color: #7a3148;
+}
+
+.inv-row.need-row {
+  border-color: rgba(194, 110, 140, 0.28);
+  background: rgba(255, 236, 242, 0.55);
+}
+
+.kitchen-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -1184,6 +1200,16 @@ textarea {
 
 .manual-ing-chip.reserved {
   border-style: dashed;
+}
+
+.manual-ing-chip.need-chip {
+  border-color: rgba(194, 110, 140, 0.4);
+  background: rgba(255, 236, 242, 0.65);
+}
+
+.manual-need-quick {
+  margin-top: 0.55rem;
+  width: 100%;
 }
 
 @media (min-width: 721px) {
