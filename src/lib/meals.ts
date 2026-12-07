@@ -4,12 +4,15 @@ import { asCookSteps, stepLines } from './recipeFormat'
 import type {
   CookBy,
   CookStep,
+  HeatLevel,
   InventoryItem,
   MealFor,
+  MealStyle,
   MealType,
   PlannedMeal,
   PreferenceProfile,
   Recipe,
+  RecipeEquipmentNeed,
   RecipeIngredient,
   SlotKind,
 } from '../types'
@@ -604,10 +607,258 @@ export function assignOptionConsuming(
   return { meal, inventory: consumed.inventory }
 }
 
+function classifyManualIngredient(name: string): 'protein' | 'veg' | 'carb' | 'dairy' | 'other' {
+  const n = name.toLowerCase()
+  if (/leftover|mash|stuffing/.test(n)) return 'other'
+  if (/pork|chicken|beef|sausage|lamb|turkey|spam|steak|bacon|ham|tofu|salmon|tuna|fish|nugget|meat/.test(n)) {
+    return 'protein'
+  }
+  if (/rice|pasta|udon|noodle|tortilla|bagel|bread|potato|macaroni|couscous|quinoa|oat/.test(n)) {
+    return 'carb'
+  }
+  if (/broccoli|lettuce|pepper|onion|garlic|tomato|spinach|kale|carrot|celery|cucumber|zucchini|cabbage|veg|herb|basil|cilantro|ginger|fruit|apple|berry|grape/.test(n)) {
+    return 'veg'
+  }
+  if (/cheese|yogurt|milk|butter|cream|egg|parmesan/.test(n)) return 'dairy'
+  return 'other'
+}
+
+/**
+ * Build a GPT-depth cook page for a Manual dinner from the title + ingredients Annie entered.
+ * Same shape as seed / improv recipes: intro, equipment, timed steps, tips, serve.
+ */
+export function buildManualDinnerRecipe(input: {
+  title: string
+  ingredients: RecipeIngredient[]
+  notes?: string
+  mealType?: MealType
+}): Recipe {
+  const title = input.title.trim()
+  const ingredients = input.ingredients
+    .map((ing) => ({
+      ...ing,
+      name: ing.name.trim(),
+      amount: ing.amount?.trim() || undefined,
+    }))
+    .filter((ing) => ing.name)
+
+  const names = ingredients.map((i) => i.name)
+  const joined = names.join(', ') || 'what you listed'
+  const proteins = names.filter((n) => classifyManualIngredient(n) === 'protein')
+  const vegs = names.filter((n) => classifyManualIngredient(n) === 'veg')
+  const carbs = names.filter((n) => classifyManualIngredient(n) === 'carb')
+  const leftovers = names.filter((n) => /leftover/i.test(n))
+  const heatSide = /pork|lamb|sausage|steak|spam|chili|spicy/i.test(`${title} ${joined}`)
+
+  const style: MealStyle = /pasta|udon|macaroni|noodle|alfredo|marinara/i.test(`${title} ${joined}`)
+    ? 'pasta'
+    : /tortilla|taco|salsa|burrito/i.test(`${title} ${joined}`)
+      ? 'mexican'
+      : /soy|rice|udon|tofu|spam|pork|ginger|miso|dashi/i.test(`${title} ${joined}`)
+        ? 'asian'
+        : /sandwich|bagel|wrap/i.test(`${title} ${joined}`)
+          ? 'sandwich'
+          : 'easy'
+
+  const heat: HeatLevel = heatSide ? 'optional-side' : 'none'
+  const onePot = leftovers.length > 0 || (proteins.length <= 1 && vegs.length <= 2 && carbs.length <= 1)
+
+  const equipment: RecipeEquipmentNeed[] = [
+    {
+      name: onePot ? 'Large skillet or sauté pan' : 'Skillet + side pot',
+      purpose: onePot
+        ? 'Cook protein and veg in one pan'
+        : 'Main cook in the skillet; carbs or sauce on the side',
+    },
+    { name: 'Chef’s knife + board', purpose: 'Prep ingredients cleanly' },
+    { name: 'Tongs or spatula', purpose: 'Flip and toss without crowding the pan' },
+  ]
+  if (carbs.some((c) => /rice/i.test(c))) {
+    equipment.push({ name: 'Rice cooker or pot with lid', purpose: 'Start rice before the skillet' })
+  }
+  if (carbs.some((c) => /pasta|udon|noodle|macaroni/i.test(c))) {
+    equipment.push({ name: 'Pasta pot + colander', purpose: 'Boil noodles; save a splash of water' })
+  }
+  if (leftovers.length) {
+    equipment.push({
+      name: 'Microwave-safe dish or covered skillet',
+      purpose: 'Reheat leftovers evenly until hot through',
+    })
+  }
+
+  const proteinLabel = proteins[0] ?? 'protein'
+  const vegLabel = vegs.length ? vegs.join(' + ') : 'veg'
+  const carbLabel = carbs[0]
+
+  const steps: CookStep[] = []
+  if (carbLabel && /rice/i.test(carbLabel)) {
+    steps.push({
+      instruction: `Start ${carbLabel} in the cooker (or reheat leftover rice) so it’s ready when the pan is done.`,
+      minutes: 2,
+      tip: 'Cold leftover rice is fine — loosen with a splash of water when reheating.',
+    })
+  } else if (carbLabel && /pasta|udon|noodle|macaroni/i.test(carbLabel)) {
+    steps.push({
+      instruction: `Bring a pot of salted water to a boil for ${carbLabel}. You’ll drop the noodles when the skillet is almost ready.`,
+      minutes: 3,
+      tip: 'Save ½ cup pasta water before draining — it loosens sauce without thinning flavor.',
+    })
+  } else if (leftovers.length) {
+    steps.push({
+      instruction: `Pull ${leftovers.join(' + ')} from the fridge and set out a skillet or microwave dish.`,
+      minutes: 2,
+      why: 'Cold leftovers need a real reheat — not a lukewarm fridge bite.',
+    })
+  } else {
+    steps.push({
+      instruction: 'Clear the board, set out plates, and gather salt, pepper, and any sauce you want on the side.',
+      minutes: 2,
+    })
+  }
+
+  steps.push({
+    instruction: proteins.length
+      ? `Prep ${proteins.join(' + ')}: pat dry if needed, slice or break up, and season lightly with salt (and pepper).`
+      : `Chop ${vegLabel} into even bite-size pieces so everything cooks at the same pace.`,
+    minutes: 4,
+    tip: 'Dry surfaces brown; wet ones steam.',
+    why: 'Even pieces mean you aren’t waiting on one stubborn chunk.',
+  })
+
+  if (vegs.length && proteins.length) {
+    steps.push({
+      instruction: `Prep ${vegLabel} while the pan heats — florets, slices, or strips ready to go.`,
+      minutes: 3,
+    })
+  }
+
+  if (proteins.length) {
+    steps.push({
+      instruction: `Heat the skillet over medium-high until a drop of water skitters. Add ${proteinLabel} in a single layer (a little oil only if the pan looks dry).`,
+      minutes: 1,
+    })
+    steps.push({
+      instruction: `Cook ${proteinLabel} without fussing too much until browned and hot through, then flip or break up as needed.`,
+      minutes: 7,
+      doneness: /chicken|turkey|poultry/i.test(proteinLabel)
+        ? 'Opaque and 165°F in the thickest piece.'
+        : /pork|beef|steak|lamb|sausage/i.test(proteinLabel)
+          ? 'Browned edges; cooked to your preferred doneness.'
+          : 'Hot through with browned spots.',
+      tip: 'If it smokes hard, nudge the heat down a notch — still hot, just not scorched.',
+    })
+  } else if (leftovers.length) {
+    steps.push({
+      instruction: `Warm ${leftovers.join(' + ')} in a covered skillet with a splash of water or stock, or microwave in short bursts, stirring once.`,
+      minutes: 5,
+      doneness: 'Steaming hot all the way through (165°F if it has meat).',
+      tip: 'Steam brings leftovers back to life instead of drying them out.',
+    })
+  } else {
+    steps.push({
+      instruction: `Warm a little oil in the skillet over medium heat. Add ${vegLabel}.`,
+      minutes: 1,
+    })
+  }
+
+  if (vegs.length) {
+    steps.push({
+      instruction: proteins.length
+        ? `Add ${vegLabel} to the pan. Toss until bright and just tender, 3–5 minutes. Splash soy, a pinch of salt, or a spoon of water if the pan is dry.`
+        : `Cook ${vegLabel} until tender-crisp and seasoned. Taste and adjust salt.`,
+      minutes: 5,
+      doneness: 'Bright color with a little bite — not olive-drab mush.',
+      why: 'Keeping veg lively keeps the plate feeling fresh next to richer bits.',
+    })
+  }
+
+  if (carbLabel && /pasta|udon|noodle|macaroni/i.test(carbLabel)) {
+    steps.push({
+      instruction: `Boil ${carbLabel} until al dente. Drain (save pasta water), then toss with the skillet contents, loosening with a splash of pasta water if needed.`,
+      minutes: 10,
+      doneness: 'Noodles with a little resistance; sauce clinging, not pooling.',
+    })
+  }
+
+  steps.push({
+    instruction: 'Taste the pan. Adjust salt or a splash of acidity (soy, lemon, vinegar) if it needs lift. Kill the heat.',
+    minutes: 1,
+  })
+
+  steps.push({
+    instruction: carbLabel && /rice/i.test(carbLabel)
+      ? `Plate over ${carbLabel}. Keep the shared food mild — optional chili oil / Cholula only on Drew’s side.`
+      : heatSide
+        ? 'Plate and serve. Optional chili oil / hot sauce in a tiny dish for Drew only — Annie’s plate stays mild.'
+        : 'Plate and serve while it’s hot. Leftovers make an easy lunch tomorrow.',
+    minutes: 2,
+    tip: leftovers.length
+      ? 'Leftovers deserve a real plate — don’t eat from the fridge container.'
+      : 'If there’s extra, stash it labeled for lunch.',
+  })
+
+  const minutes = Math.max(
+    18,
+    steps.reduce((sum, s) => sum + (s.minutes ?? 3), 0),
+  )
+
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 48)
+  const key = `manual-${slug || 'dinner'}-${Date.now().toString(36).slice(-4)}`
+  const id = `recipe-${key}`
+
+  const mainItems = ingredients.filter((i) => classifyManualIngredient(i.name) !== 'other' || /leftover/i.test(i.name))
+  const otherItems = ingredients.filter((i) => !mainItems.includes(i))
+
+  return {
+    id,
+    key,
+    title,
+    notes:
+      input.notes?.trim() ||
+      `Manual dinner built from ${joined}. Mild shared plate; heat optional on the side for Drew.`,
+    intro: `You already know this one — here’s a full cook page so the timing stays clear. Working with ${joined}. Keep seasoning shared-mild (salt, pepper, soy, garlic); park chili oil or Cholula next to Drew’s plate only if anyone wants heat.`,
+    servings: '2',
+    onePot,
+    equipment,
+    ingredients,
+    ingredientGroups: [
+      ...(mainItems.length
+        ? [{ heading: 'Main', items: mainItems }]
+        : [{ heading: 'Ingredients', items: ingredients }]),
+      ...(otherItems.length && mainItems.length
+        ? [{ heading: 'Also using', items: otherItems }]
+        : []),
+    ],
+    steps,
+    serve: heatSide
+      ? 'Hot plates, shared table, separate heat.'
+      : 'Serve hot. Mild for both.',
+    variations: [
+      'Short on time? Use leftover rice or a microwave reheat for the carb.',
+      'Fold in an egg if you want more protein without spice.',
+      heatSide
+        ? 'Drew: chili crisp or Cholula on the side — never stirred into Annie’s portion.'
+        : 'Add a squeeze of lemon or a splash of vinegar for brightness without heat.',
+    ],
+    minutes,
+    priority: 60,
+    heat,
+    style,
+    mealType: input.mealType ?? 'dinner',
+    source: 'manual',
+    createdAt: new Date().toISOString().slice(0, 10),
+  }
+}
+
 /**
  * Manual dinner they already know — pick kitchen ingredients (incl. leftovers),
  * deduct with the same consume / partial rules as assign, servings 2.
  * To-shop / need-to-buy lines stay on the shopping list (not deducted).
+ * Pass a built recipe to attach GPT-depth cook steps.
  */
 export function assignManualDinnerConsuming(
   input: {
@@ -619,9 +870,10 @@ export function assignManualDinnerConsuming(
     cookedBy?: CookBy
     notes?: string
     minutes?: number
+    recipe?: Recipe
   },
   inventory: InventoryItem[],
-): { meal: PlannedMeal; inventory: InventoryItem[] } {
+): { meal: PlannedMeal; inventory: InventoryItem[]; recipe: Recipe } {
   const mealType = input.mealType ?? 'dinner'
   const forWhom = input.forWhom ?? (mealType === 'lunch' ? 'drew' : 'both')
   const byId = new Map(inventory.map((i) => [i.id, i]))
@@ -640,6 +892,15 @@ export function assignManualDinnerConsuming(
     .map((ing) => ing.name.trim())
     .filter(Boolean)
 
+  const recipe =
+    input.recipe ??
+    buildManualDinnerRecipe({
+      title: input.title,
+      ingredients: input.ingredients,
+      notes: input.notes,
+      mealType,
+    })
+
   const consumed = consumeInventoryForOption(inventory, onHandIngredients)
   const leftoverNames = onHandIngredients
     .filter((ing) => {
@@ -649,7 +910,7 @@ export function assignManualDinnerConsuming(
     .map((ing) => ing.name)
 
   const notesParts = [
-    input.notes?.trim() || 'Manual dinner — you already know this one.',
+    input.notes?.trim() || recipe.notes,
     'Serves 2.',
   ]
   if (leftoverNames.length) {
@@ -669,13 +930,15 @@ export function assignManualDinnerConsuming(
     notes: notesParts.join(' '),
     usesItemIds: consumed.usesItemIds,
     needsShopping: [...new Set(needNames)],
-    ideaKey: `manual-${input.title.trim().toLowerCase().replace(/\s+/g, '-')}`,
-    minutes: input.minutes,
+    ideaKey: recipe.key,
+    recipeId: recipe.id,
+    minutes: input.minutes ?? recipe.minutes,
+    steps: stepLines(recipe.steps),
     consumedItems: consumed.consumedItems,
     partialItemIds: consumed.partialItemIds,
     slotKind: 'meal',
   })
-  return { meal, inventory: consumed.inventory }
+  return { meal, inventory: consumed.inventory, recipe }
 }
 
 /** Create a need-to-buy inventory row (to-shop location). */

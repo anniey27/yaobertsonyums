@@ -3,6 +3,7 @@ import { formatDayLabel, weekDays } from '../lib/dates'
 import {
   assignManualDinnerConsuming,
   assignOptionConsuming,
+  buildManualDinnerRecipe,
   inventoryAvailableForPlanning,
   listMealOptions,
   makeNeedToBuyItem,
@@ -135,6 +136,7 @@ export function PlanView({
   const [assignFor, setAssignFor] = useState<MealFor>('both')
   const [assignCook, setAssignCook] = useState<CookBy>('either')
   const [justAssigned, setJustAssigned] = useState<string | null>(null)
+  const [justAssignedRecipeId, setJustAssignedRecipeId] = useState<string | null>(null)
   const [showLeftoverForm, setShowLeftoverForm] = useState(false)
   const [loName, setLoName] = useState('')
   const [loFrom, setLoFrom] = useState('')
@@ -229,6 +231,7 @@ export function PlanView({
     onSaveMeal(meal)
     const label = formatDayLabel(assignDay)
     setJustAssigned(`${assigning.title} → ${label.weekday} ${label.date}`)
+    setJustAssignedRecipeId(assigning.id)
     setAssigning(null)
   }
 
@@ -324,21 +327,31 @@ export function PlanView({
         inventoryId: i.id,
       }))
 
+    const allIngredients = [...fromKitchen, ...fromNeedList, ...createdNeeds]
+    const recipe = buildManualDinnerRecipe({
+      title: manualTitle.trim(),
+      ingredients: allIngredients,
+      notes: manualNotes.trim() || undefined,
+      mealType: manualType,
+    })
+    onAddRecipe?.(recipe)
     const { meal } = assignManualDinnerConsuming(
       {
         title: manualTitle.trim(),
         day: manualDay,
-        ingredients: [...fromKitchen, ...fromNeedList, ...createdNeeds],
+        ingredients: allIngredients,
         mealType: manualType,
         forWhom: manualType === 'dinner' ? 'both' : manualFor,
         cookedBy: manualCook,
         notes: manualNotes.trim() || undefined,
+        recipe,
       },
       inventory,
     )
     onSaveMeal(meal)
     const label = formatDayLabel(manualDay)
     setJustAssigned(`${meal.title} → ${label.weekday} ${label.date}`)
+    setJustAssignedRecipeId(recipe.id)
     setShowManual(false)
   }
 
@@ -417,12 +430,32 @@ export function PlanView({
       {justAssigned && (
         <div className="assign-toast">
           <span>Added: {justAssigned}</span>
+          {justAssignedRecipeId && onOpenRecipe && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                onOpenRecipe(justAssignedRecipeId)
+                setJustAssigned(null)
+                setJustAssignedRecipeId(null)
+              }}
+            >
+              Steps
+            </button>
+          )}
           {onGoToCalendar && (
-            <button type="button" className="btn btn-primary" onClick={onGoToCalendar}>
+            <button type="button" className="btn btn-secondary" onClick={onGoToCalendar}>
               Open Calendar
             </button>
           )}
-          <button type="button" className="btn btn-ghost" onClick={() => setJustAssigned(null)}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              setJustAssigned(null)
+              setJustAssignedRecipeId(null)
+            }}
+          >
             Dismiss
           </button>
         </div>
@@ -769,8 +802,9 @@ export function PlanView({
           <form className="assign-sheet form-sheet manual-sheet" onSubmit={confirmManual}>
             <h3>Manual dinner</h3>
             <p className="meal-notes">
-              Dinner you already know — pick what’s coming out of the kitchen (serves 2). Leftovers
-              and full-use items deduct the same way as Assign.
+              Dinner you already know — pick kitchen items and any needs (serves 2). We’ll build a
+              full cook page with equipment and timed steps. Leftovers and full-use items deduct
+              the same way as Assign.
             </p>
             <div className="form-grid">
               <label className="field" style={{ gridColumn: '1 / -1' }}>
