@@ -8,8 +8,9 @@ import { RecipeView } from './components/RecipeView'
 import { SyncConflictBanner } from './components/SyncConflictBanner'
 import { YaobertChat } from './components/YaobertChat'
 import { useHousehold } from './hooks/useHousehold'
-import { allRecipes } from './lib/meals'
-import { parseRecipeHash, recipeHref } from './lib/recipeFormat'
+import { allRecipes, recipeFromPlannedMeal } from './lib/meals'
+import { normalizeRecipe, parseRecipeHash, recipeHref } from './lib/recipeFormat'
+import type { PlannedMeal } from './types'
 
 type Tab = 'inventory' | 'plan' | 'calendar' | 'prefs'
 
@@ -83,12 +84,12 @@ export default function App() {
   const activeRecipe = useMemo(() => {
     if (!recipeId) return null
     const fromLibrary = library.find((r) => r.id === recipeId || r.key === recipeId)
-    if (fromLibrary) return fromLibrary
+    if (fromLibrary) return normalizeRecipe(fromLibrary)
     if (recipeId.startsWith('leftover-')) {
       const invId = recipeId.replace(/^leftover-/, '')
       const item = state.inventory.find((i) => i.id === invId)
       if (!item) return null
-      return {
+      return normalizeRecipe({
         id: recipeId,
         key: recipeId,
         title: `Reheat: ${item.name}`,
@@ -116,10 +117,21 @@ export default function App() {
         heat: 'none' as const,
         style: 'easy' as const,
         source: 'leftover',
-      }
+      })
+    }
+    // Calendar / Manual dinner: fall back to the planned meal if the recipe row is missing
+    const fromPlan = state.weekPlan.find(
+      (m) =>
+        m.recipeId === recipeId ||
+        m.ideaKey === recipeId ||
+        m.id === recipeId ||
+        `meal-${m.id}` === recipeId,
+    )
+    if (fromPlan && fromPlan.slotKind === 'meal') {
+      return normalizeRecipe(recipeFromPlannedMeal(fromPlan))
     }
     return null
-  }, [recipeId, library, state.inventory])
+  }, [recipeId, library, state.inventory, state.weekPlan])
 
   useEffect(() => {
     const onHash = () => setRecipeId(parseRecipeHash(window.location.hash))
@@ -133,6 +145,10 @@ export default function App() {
 
   function openRecipe(id: string) {
     window.location.hash = recipeHref(id).slice(1)
+  }
+
+  function openCook(meal: PlannedMeal) {
+    openRecipe(meal.recipeId || meal.ideaKey || `meal-${meal.id}`)
   }
 
   function closeRecipe() {
@@ -267,7 +283,7 @@ export default function App() {
             onGoToCurrentWeek={household.goToCurrentWeek}
             onSaveMeal={household.setMeal}
             onClearMeal={household.clearMeal}
-            onOpenRecipe={openRecipe}
+            onOpenCook={openCook}
           />
         )}
 

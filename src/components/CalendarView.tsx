@@ -4,6 +4,7 @@ import {
   cookLabel,
   makeDineOutSlot,
   makeTbdSlot,
+  mealHasCookPage,
   mealLabel,
   shoppingGaps,
 } from '../lib/meals'
@@ -16,7 +17,8 @@ type Props = {
   onGoToCurrentWeek: () => void
   onSaveMeal: (meal: PlannedMeal) => void
   onClearMeal: (id: string) => void
-  onOpenRecipe?: (id: string) => void
+  /** Open GPT-depth cook page for an assigned meal (Manual dinner or Plan assign). */
+  onOpenCook?: (meal: PlannedMeal) => void
 }
 
 export function CalendarView({
@@ -26,7 +28,7 @@ export function CalendarView({
   onGoToCurrentWeek,
   onSaveMeal,
   onClearMeal,
-  onOpenRecipe,
+  onOpenCook,
 }: Props) {
   const days = weekDays(weekStart)
   const todayIso = toISODate(new Date())
@@ -203,14 +205,14 @@ export function CalendarView({
                           {meal.needsShopping.filter((n) => !/\(optional\)/i.test(n)).join(', ')}
                         </p>
                       )}
-                    <div className="form-actions">
-                      {meal.recipeId && (
+                    <div className="form-actions meal-slot-actions">
+                      {mealHasCookPage(meal) && (
                         <button
                           type="button"
-                          className="btn btn-primary"
-                          onClick={() => onOpenRecipe?.(meal.recipeId!)}
+                          className="btn btn-primary meal-cook-btn"
+                          onClick={() => onOpenCook?.(meal)}
                         >
-                          Steps
+                          Cook
                         </button>
                       )}
                       <button type="button" className="btn" onClick={() => setEditing(meal)}>

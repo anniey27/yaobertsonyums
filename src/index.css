@@ -943,6 +943,17 @@ textarea {
   padding-top: 0;
 }
 
+.meal-slot-actions {
+  margin-top: 0.35rem;
+  align-items: stretch;
+}
+
+.meal-cook-btn {
+  min-height: 44px;
+  flex: 1 1 auto;
+  font-weight: 700;
+}
+
 .meal-lunch {
   padding-left: 0.55rem;
   border-left: 3px solid var(--honey);

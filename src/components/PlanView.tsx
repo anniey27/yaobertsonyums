@@ -496,7 +496,7 @@ export function PlanView({
                 setJustAssignedRecipeId(null)
               }}
             >
-              Steps
+              Cook
             </button>
           )}
           {onGoToCalendar && (
@@ -669,7 +669,7 @@ export function PlanView({
                       }
                     }}
                   >
-                    Steps
+                    Cook
                   </a>
                 </div>
               </article>

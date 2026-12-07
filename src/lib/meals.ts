@@ -588,6 +588,54 @@ export function normalizeMeal(meal: PlannedMeal): PlannedMeal {
   }
 }
 
+/** True when the calendar / plan can open a cook page for this slot. */
+export function mealHasCookPage(meal: PlannedMeal): boolean {
+  if (meal.slotKind !== 'meal') return false
+  return Boolean(meal.recipeId || meal.ideaKey || (meal.steps && meal.steps.length > 0))
+}
+
+/**
+ * Fallback cook page from a planned meal when the recipe library entry is missing
+ * (sync lag, cleared custom recipes, etc.).
+ */
+export function recipeFromPlannedMeal(meal: PlannedMeal): Recipe {
+  const steps = asCookSteps(
+    meal.steps?.length
+      ? meal.steps
+      : [
+          'Gather what you need for this meal.',
+          `Cook ${meal.title} the way you usually do — watch doneness, not just the clock.`,
+          'Taste and adjust salt. Keep Annie’s plate mild; heat on the side for Drew if wanted.',
+          'Plate and serve.',
+        ],
+  )
+  return {
+    id: meal.recipeId || `meal-${meal.id}`,
+    key: meal.ideaKey || meal.id,
+    title: meal.title,
+    notes: meal.notes || '',
+    intro:
+      meal.notes?.trim() ||
+      `Assigned cook page for ${meal.title}. Opened from the calendar.`,
+    servings: '2',
+    equipment: [
+      { name: 'Skillet or pot', purpose: 'Main cook' },
+      { name: 'Cutting board + knife', purpose: 'Prep' },
+    ],
+    ingredients: [],
+    steps,
+    serve: 'Hot plates for two. Shared mild; optional heat on the side for Drew.',
+    variations: ['Use leftovers for lunch tomorrow if there’s extra.'],
+    minutes: meal.minutes ?? Math.max(15, steps.length * 4),
+    priority: 50,
+    heat: 'none',
+    style: 'easy',
+    mealType: meal.mealType,
+    forWhom: meal.forWhom,
+    source: 'planned',
+  }
+}
+
 export function assignOptionToDay(
   option: RankedMealOption,
   day: string,
