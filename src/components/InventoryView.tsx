@@ -228,7 +228,7 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
         <div className="kitchen-head-actions">
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-need"
             onClick={() =>
               openAdd({ location: 'to-shop', quantity: 'need', urgency: 'use-soon', notes: 'Need to buy' })
             }

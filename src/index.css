@@ -314,6 +314,21 @@ a {
   background: #f0a4b8;
 }
 
+/* Need / to-shop — pink, distinct from Add item (primary blue) */
+.btn-need {
+  background: var(--honey);
+  border-color: #c45c7a;
+  color: #3a1824;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.45) inset,
+    0 2px 5px rgba(196, 92, 122, 0.22);
+}
+
+.btn-need:hover {
+  background: #f0a4b8;
+  border-color: #b24e6c;
+}
+
 .btn-ghost {
   background: transparent;
   border-style: dashed;
@@ -501,7 +516,13 @@ a {
 .kitchen-head-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.kitchen-head-actions .btn-need,
+.kitchen-head-actions .btn-primary {
+  min-height: 44px;
 }
 
 .sr-only {
@@ -1698,6 +1719,7 @@ textarea {
 
 @media (max-width: 640px) {
   .btn-accent,
+  .btn-need,
   .btn-primary,
   .btn-secondary {
     flex: 1 1 auto;
