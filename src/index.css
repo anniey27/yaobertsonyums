@@ -1130,6 +1130,10 @@ textarea {
   .recipe-page-actions .assign-desktop {
     display: inline-flex;
   }
+
+  .recipe-shell {
+    padding-bottom: 2rem;
+  }
 }
 
 @media (max-width: 720px) {
@@ -1218,10 +1222,8 @@ textarea {
   }
 
   .refresh-footer {
-    position: sticky;
-    bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
-    z-index: 5;
-    background: linear-gradient(180deg, transparent, rgba(250, 243, 245, 0.92) 35%);
+    /* Keep in document flow — don’t float over cards */
+    position: static;
     padding: 1rem 0 0.35rem;
     margin-bottom: 0.5rem;
   }
@@ -1232,33 +1234,6 @@ textarea {
 
   .recipe-page-top {
     gap: 0.5rem;
-  }
-
-  .recipe-page-actions .btn-primary {
-    min-height: 44px;
-    padding: 0.55rem 0.85rem;
-  }
-
-  .recipe-assign-bar {
-    display: block;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 46;
-    padding: 0.65rem 0.9rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
-    background: rgba(250, 243, 245, 0.96);
-    border-top: 1px solid var(--line);
-    backdrop-filter: blur(12px);
-  }
-
-  .recipe-assign-bar .btn {
-    width: 100%;
-    min-height: 48px;
-  }
-
-  .recipe-page-actions .assign-desktop {
-    display: none;
   }
 
   .nav-tabs-bottom button {
@@ -1453,14 +1428,36 @@ textarea {
   background: transparent;
 }
 
-.recipe-assign-bar {
-  display: none;
-}
-
 .recipe-page-actions {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+}
+
+/* Phone cook bar — shown by default; desktop media hides it */
+.recipe-assign-bar {
+  display: block;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 46;
+  padding: 0.65rem 0.9rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
+  background: rgba(250, 243, 245, 0.96);
+  border-top: 1px solid var(--line);
+  backdrop-filter: blur(12px);
+}
+
+.recipe-assign-bar .btn {
+  width: 100%;
+  min-height: 48px;
+  background: var(--forest-deep);
+  border-color: var(--forest-deep);
+  color: #f7fbff;
+}
+
+.recipe-page-actions .assign-desktop {
+  display: none;
 }
 
 .recipe-kicker {
