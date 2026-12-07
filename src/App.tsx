@@ -165,18 +165,14 @@ export default function App() {
 
   return (
     <div className={`app-shell person-${household.session.person}`}>
-      <header className={`brand-hero person-${household.session.person}`}>
+      <header className="brand-hero">
         <div className="brand-top">
           <div className="brand-mark">
             <h1>Yums</h1>
             <span className="brand-dot" aria-hidden />
           </div>
           <div className="brand-session">
-            <div
-              className={`person-picker compact header-person person-${household.session.person}`}
-              role="group"
-              aria-label="Who is using this phone"
-            >
+            <div className="person-picker compact header-person" role="group" aria-label="Who is using this phone">
               <button
                 type="button"
                 className={`person-chip annie ${household.session.person === 'annie' ? 'active' : ''}`}

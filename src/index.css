@@ -58,11 +58,31 @@ body {
     radial-gradient(ellipse 55% 40% at 70% 100%, rgba(246, 201, 214, 0.35), transparent 55%),
     linear-gradient(168deg, #faf3f5 0%, #f0e8ef 40%, #e4eef6 100%);
   background-attachment: fixed;
+  transition: background 0.45s ease;
   padding:
     env(safe-area-inset-top, 0)
     env(safe-area-inset-right, 0)
     0
     env(safe-area-inset-left, 0);
+}
+
+/* Soft whole-app atmosphere by who’s selected — quiet, not loud header chrome */
+body:has(.app-shell.person-annie) {
+  background:
+    radial-gradient(ellipse 100% 65% at 8% -12%, rgba(244, 176, 192, 0.42), transparent 58%),
+    radial-gradient(ellipse 75% 55% at 92% 8%, rgba(250, 214, 224, 0.38), transparent 52%),
+    radial-gradient(ellipse 60% 45% at 55% 105%, rgba(246, 201, 214, 0.4), transparent 58%),
+    linear-gradient(170deg, #fdf6f8 0%, #f8e9ee 48%, #f4e2e8 100%);
+  background-attachment: fixed;
+}
+
+body:has(.app-shell.person-drew) {
+  background:
+    radial-gradient(ellipse 100% 65% at 12% -10%, rgba(222, 186, 218, 0.4), transparent 58%),
+    radial-gradient(ellipse 75% 55% at 95% 6%, rgba(206, 178, 228, 0.34), transparent 52%),
+    radial-gradient(ellipse 55% 42% at 48% 105%, rgba(228, 200, 230, 0.36), transparent 58%),
+    linear-gradient(170deg, #f8f4fa 0%, #efe6f4 46%, #e9e0f0 100%);
+  background-attachment: fixed;
 }
 
 button,
@@ -104,23 +124,8 @@ a {
 .brand-hero {
   display: grid;
   gap: 0.75rem;
-  padding: 1.25rem 0 1.35rem;
-  margin: 0 -0.35rem;
-  padding-left: 0.75rem;
-  padding-right: 0.75rem;
-  border-radius: 18px;
+  padding: 1.25rem 0 1.1rem;
   animation: rise-in 0.7s ease both;
-  transition: background 0.25s ease, box-shadow 0.25s ease;
-}
-
-.brand-hero.person-annie {
-  background: linear-gradient(135deg, rgba(232, 145, 168, 0.28), rgba(246, 201, 214, 0.12) 55%, transparent);
-  box-shadow: inset 4px 0 0 var(--honey);
-}
-
-.brand-hero.person-drew {
-  background: linear-gradient(135deg, rgba(74, 127, 160, 0.26), rgba(215, 230, 242, 0.14) 55%, transparent);
-  box-shadow: inset 4px 0 0 var(--forest);
 }
 
 .brand-top {
@@ -137,14 +142,14 @@ a {
   gap: 0.55rem;
 }
 
-.brand-hero.person-annie .brand-dot {
-  background: var(--honey);
-  box-shadow: 0 0 0 6px rgba(232, 145, 168, 0.28);
+.app-shell.person-annie .brand-dot {
+  background: #e891a8;
+  box-shadow: 0 0 0 6px rgba(232, 145, 168, 0.22);
 }
 
-.brand-hero.person-drew .brand-dot {
-  background: var(--forest);
-  box-shadow: 0 0 0 6px rgba(74, 127, 160, 0.28);
+.app-shell.person-drew .brand-dot {
+  background: #b889c4;
+  box-shadow: 0 0 0 6px rgba(184, 137, 196, 0.22);
 }
 
 .brand-mark h1 {
@@ -1765,48 +1770,47 @@ textarea {
 }
 
 .person-chip {
-  min-height: 44px;
-  padding: 0.5rem 1rem;
-  border-radius: 12px;
-  border: 1.5px solid rgba(47, 95, 130, 0.18);
-  background: rgba(255, 255, 255, 0.55);
+  min-height: 40px;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--muted);
   font-family: var(--font-body);
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: 0.98rem;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+  transition: color 0.2s ease, background 0.2s ease;
 }
 
 .person-chip.large {
-  min-height: 56px;
-  font-size: 1.15rem;
+  min-height: 52px;
+  padding: 0.55rem 1.1rem;
+  font-size: 1.12rem;
+  border: 1px solid rgba(90, 70, 90, 0.12);
+  background: rgba(255, 255, 255, 0.4);
 }
 
 .person-chip.annie.active,
 .person-chip.annie.large:not(:disabled) {
-  color: #7a3148;
-  background: rgba(232, 145, 168, 0.42);
-  border-color: #c45c7a;
-  box-shadow: 0 0 0 2px rgba(232, 145, 168, 0.35);
+  color: #8a455c;
+  background: rgba(255, 255, 255, 0.5);
+  font-weight: 700;
 }
 
 .person-chip.drew.active,
 .person-chip.drew.large:not(:disabled) {
-  color: #1f4a66;
-  background: rgba(74, 127, 160, 0.38);
-  border-color: #2f5f82;
-  box-shadow: 0 0 0 2px rgba(74, 127, 160, 0.32);
+  color: #6b4d78;
+  background: rgba(255, 255, 255, 0.5);
+  font-weight: 700;
 }
 
 .person-chip:not(.active):not(.large) {
-  opacity: 0.72;
+  opacity: 0.55;
 }
 
 .person-chip.active {
   opacity: 1;
-  transform: translateY(-1px);
-  font-weight: 700;
 }
 
 .gate-mode-tabs {
