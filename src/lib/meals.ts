@@ -324,20 +324,36 @@ export function weekDayList(weekStart: string): string[] {
 
 /** Parse a pasted recipe / URL note into a Recipe draft. */
 export function parseRecipePaste(raw: string): Recipe | null {
-  const text = raw.trim()
+  let text = raw.trim()
+  if (!text) return null
+
+  // Strip chat-command prefixes Annie/Drew/Yaobert chips use
+  text = text
+    .replace(/^(add|save|here'?s)\s+(this\s+|the\s+)?recipe\s*[:\-–]?\s*/i, '')
+    .trim()
   if (!text) return null
 
   const urlMatch = text.match(/https?:\/\/\S+/i)
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
 
+  // Title: first line, or text before first numbered step on a single line
   let title = lines[0]?.replace(/^#+\s*/, '') || 'Custom recipe'
   if (/^https?:/i.test(title) && lines[1]) title = lines[1]
+  const inlineStep = title.match(/^(.*?)\s*(?:\.\s+)?(?=\d+[\.)]\s)/)
+  if (inlineStep?.[1] && inlineStep[1].length > 2) {
+    title = inlineStep[1].replace(/[.\-–:]+$/, '').trim()
+  }
   if (title.length > 80) title = title.slice(0, 77) + '…'
 
-  const stepLines = lines.filter((l) => /^\d+[\).\]]\s+|^- |^\* /.test(l) || /^step\s*\d+/i.test(l))
+  // Multi-line steps OR inline "1. … 2. …" on one line
+  let stepLines = lines.filter((l) => /^\d+[\).\]]\s+|^- |^\* /.test(l) || /^step\s*\d+/i.test(l))
+  if (stepLines.length === 0) {
+    const inline = text.match(/\d+[\.)]\s+[^0-9]+/g)
+    if (inline?.length) stepLines = inline.map((s) => s.trim())
+  }
   const steps =
     stepLines.length > 0
-      ? stepLines.map((l) => l.replace(/^\d+[\).\]]\s+|^[-*]\s+|^step\s*\d+:?\s*/i, ''))
+      ? stepLines.map((l) => l.replace(/^\d+[\).\]]\s+|^[-*]\s+|^step\s*\d+:?\s*/i, '').trim())
       : lines.slice(1, 6).length
         ? lines.slice(1, 6)
         : [
@@ -358,7 +374,10 @@ export function parseRecipePaste(raw: string): Recipe | null {
       ? ingLines.slice(0, 12).map((name) => ({ name: name.replace(/^- /, '') }))
       : [{ name: 'See recipe notes', optional: true }]
 
-  const minutesMatch = text.match(/(\d+)\s*(min|minutes|minute)/i)
+  const minutesMatches = [...text.matchAll(/(\d+)\s*(min|minutes|minute)/gi)]
+  const minutes = minutesMatches.length
+    ? Math.max(...minutesMatches.map((m) => Number(m[1])))
+    : 30
   const key = `custom-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-${Date.now().toString(36).slice(-4)}`
 
   return {
@@ -370,7 +389,7 @@ export function parseRecipePaste(raw: string): Recipe | null {
       : 'Added via Yaobert from your notes.',
     ingredients,
     steps,
-    minutes: minutesMatch ? Number(minutesMatch[1]) : 30,
+    minutes,
     priority: 60,
     heat: /spicy|chili|hot/i.test(text) ? 'optional-side' : 'none',
     style: /pasta|noodle/i.test(text)

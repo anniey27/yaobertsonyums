@@ -860,12 +860,16 @@ textarea {
 .yaobert-layer {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 80;
   display: grid;
   align-items: end;
   justify-items: center;
   padding: 1rem;
   padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+.assign-sheet {
+  max-height: min(85dvh, 640px);
 }
 
 .yaobert-scrim {
@@ -1192,25 +1196,22 @@ textarea {
   }
 }
 
+/* Opacity-only so position:fixed modals aren’t trapped by transformed ancestors */
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 @keyframes sheet-in {
   from {
     opacity: 0;
-    transform: translateY(-8px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
