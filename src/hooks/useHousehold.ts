@@ -1,14 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createSeedState } from '../data/seed'
 import { mondayOf } from '../lib/dates'
 import { normalizeMeal } from '../lib/meals'
+import { clearSession, loadSession, saveSession, type Session } from '../lib/session'
 import { loadState, resetToSeed, saveState } from '../lib/storage'
+import {
+  householdExists,
+  mergeSyncPayload,
+  pullHousehold,
+  pushHousehold,
+} from '../lib/sync'
 import type {
   AppState,
   EquipmentItem,
   InventoryItem,
   LeftoverLog,
   MealType,
+  PersonId,
   PlannedMeal,
   PreferenceProfile,
   Recipe,
@@ -19,9 +27,27 @@ function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`
 }
 
+export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'error' | 'offline'
+
 export function useHousehold() {
   const [state, setState] = useState<AppState>(() => loadState())
+  const [session, setSession] = useState<Session | null>(() => loadSession())
   const [ready, setReady] = useState(false)
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
+  const [syncError, setSyncError] = useState<string | null>(null)
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
+  const skipNextPush = useRef(false)
+  const pushTimer = useRef<number | null>(null)
+  const stateRef = useRef(state)
+  const sessionRef = useRef(session)
+
+  useEffect(() => {
+    stateRef.current = state
+  }, [state])
+
+  useEffect(() => {
+    sessionRef.current = session
+  }, [session])
 
   useEffect(() => {
     setReady(true)
@@ -32,8 +58,147 @@ export function useHousehold() {
     saveState(state)
   }, [state, ready])
 
+  const pullNow = useCallback(async (code: string, reason: string) => {
+    setSyncStatus('syncing')
+    setSyncError(null)
+    try {
+      const remote = await pullHousehold(code)
+      if (remote) {
+        skipNextPush.current = true
+        setState((prev) => mergeSyncPayload(prev, remote.payload))
+        setLastSyncedAt(remote.envelope.updatedAt)
+      } else if (reason === 'join') {
+        throw new Error('No household found for that code. Check with Annie/Drew, or create one.')
+      }
+      setSyncStatus('ok')
+      return remote
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sync failed'
+      setSyncError(msg)
+      setSyncStatus(navigator.onLine === false ? 'offline' : 'error')
+      throw err
+    }
+  }, [])
+
+  const pushNow = useCallback(async (code: string, person: PersonId, snapshot?: AppState) => {
+    setSyncStatus('syncing')
+    setSyncError(null)
+    try {
+      const envelope = await pushHousehold(code, snapshot ?? stateRef.current, person)
+      setLastSyncedAt(envelope.updatedAt)
+      setSyncStatus('ok')
+      return envelope
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sync failed'
+      setSyncError(msg)
+      setSyncStatus(navigator.onLine === false ? 'offline' : 'error')
+      throw err
+    }
+  }, [])
+
+  const joinHousehold = useCallback(
+    async (input: { person: PersonId; householdCode: string; mode: 'create' | 'join' }) => {
+      const code = input.householdCode.trim().toUpperCase()
+      if (input.mode === 'join') {
+        await pullNow(code, 'join')
+      } else {
+        const exists = await householdExists(code)
+        if (exists) {
+          // Creating with an existing code → join instead
+          await pullNow(code, 'join')
+        } else {
+          // First phone: push current (seed or local) state as the shared notebook
+          await pushNow(code, input.person, stateRef.current)
+        }
+      }
+      const next: Session = { person: input.person, householdCode: code }
+      saveSession(next)
+      setSession(next)
+      setState((prev) => ({
+        ...prev,
+        lastEditedBy: input.person,
+        lastEditedAt: new Date().toISOString(),
+      }))
+    },
+    [pullNow, pushNow],
+  )
+
+  const setPerson = useCallback((person: PersonId) => {
+    setSession((prev) => {
+      if (!prev) return prev
+      const next = { ...prev, person }
+      saveSession(next)
+      return next
+    })
+  }, [])
+
+  const leaveHousehold = useCallback(() => {
+    clearSession()
+    setSession(null)
+    setSyncStatus('idle')
+    setLastSyncedAt(null)
+  }, [])
+
+  // Initial pull + polling while signed into a household
+  useEffect(() => {
+    if (!ready || !session) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        await pullNow(session.householdCode, 'boot')
+      } catch {
+        /* keep local; status already set */
+      }
+    })()
+
+    const poll = window.setInterval(() => {
+      if (cancelled || document.visibilityState === 'hidden') return
+      pullNow(session.householdCode, 'poll').catch(() => undefined)
+    }, 20_000)
+
+    const onFocus = () => {
+      pullNow(session.householdCode, 'focus').catch(() => undefined)
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(poll)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
+  }, [ready, session?.householdCode, pullNow])
+
+  // Debounced push after local edits
+  useEffect(() => {
+    if (!ready || !session) return
+    if (skipNextPush.current) {
+      skipNextPush.current = false
+      return
+    }
+    if (pushTimer.current) window.clearTimeout(pushTimer.current)
+    pushTimer.current = window.setTimeout(() => {
+      const s = sessionRef.current
+      if (!s) return
+      pushNow(s.householdCode, s.person).catch(() => undefined)
+    }, 900)
+    return () => {
+      if (pushTimer.current) window.clearTimeout(pushTimer.current)
+    }
+  }, [state, ready, session, pushNow])
+
   function update(partial: Partial<AppState> | ((prev: AppState) => AppState)) {
-    setState((prev) => (typeof partial === 'function' ? partial(prev) : { ...prev, ...partial }))
+    setState((prev) => {
+      const person = sessionRef.current?.person
+      const next = typeof partial === 'function' ? partial(prev) : { ...prev, ...partial }
+      if (!person) return next
+      return {
+        ...next,
+        lastEditedBy: person,
+        lastEditedAt: new Date().toISOString(),
+      }
+    })
   }
 
   function addItem(item: Omit<InventoryItem, 'id' | 'addedAt'> & { id?: string }) {
@@ -182,7 +347,11 @@ export function useHousehold() {
   }
 
   function setMeal(meal: PlannedMeal) {
-    const normalized = normalizeMeal(meal)
+    const person = sessionRef.current?.person
+    const normalized = normalizeMeal({
+      ...meal,
+      assignedBy: meal.assignedBy ?? person,
+    })
     update((prev) => {
       const others = prev.weekPlan.filter((m) => m.id !== normalized.id)
       const filtered = others.filter(
@@ -224,12 +393,36 @@ export function useHousehold() {
   }
 
   function reset() {
-    setState(resetToSeed())
+    skipNextPush.current = true
+    const fresh = resetToSeed()
+    setState(fresh)
+    const s = sessionRef.current
+    if (s) {
+      window.setTimeout(() => {
+        pushNow(s.householdCode, s.person, fresh).catch(() => undefined)
+      }, 0)
+    }
+  }
+
+  function syncNow() {
+    const s = sessionRef.current
+    if (!s) return
+    pullNow(s.householdCode, 'manual')
+      .then(() => pushNow(s.householdCode, s.person))
+      .catch(() => undefined)
   }
 
   return {
     state: state ?? createSeedState(),
     ready,
+    session,
+    syncStatus,
+    syncError,
+    lastSyncedAt,
+    joinHousehold,
+    setPerson,
+    leaveHousehold,
+    syncNow,
     addItem,
     addItems,
     editItem,

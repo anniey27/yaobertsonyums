@@ -1,10 +1,19 @@
 import { useEffect, useState } from 'react'
-import type { EquipmentItem, PreferenceProfile, Staple, StapleCategory } from '../types'
+import type { SyncStatus } from '../hooks/useHousehold'
+import type { EquipmentItem, PersonId, PreferenceProfile, Staple, StapleCategory } from '../types'
 
 type Props = {
   preferences: PreferenceProfile
   staples: Staple[]
   equipment: EquipmentItem[]
+  person: PersonId
+  householdCode: string
+  syncStatus: SyncStatus
+  syncError: string | null
+  lastSyncedAt: string | null
+  onSetPerson: (p: PersonId) => void
+  onSyncNow: () => void
+  onLeaveHousehold: () => void
   onSavePreferences: (p: PreferenceProfile) => void
   onAddStaple: (s: Omit<Staple, 'id'>) => void
   onRemoveStaple: (id: string) => void
@@ -27,6 +36,14 @@ export function PreferencesView({
   preferences,
   staples,
   equipment,
+  person,
+  householdCode,
+  syncStatus,
+  syncError,
+  lastSyncedAt,
+  onSetPerson,
+  onSyncNow,
+  onLeaveHousehold,
   onSavePreferences,
   onAddStaple,
   onRemoveStaple,
@@ -78,6 +95,67 @@ export function PreferencesView({
             How you both eat, the sauces you already own, and gear on the shelf — reference only, not
             a daily checklist.
           </p>
+        </div>
+      </div>
+
+      <div className="prefs-block sync-block">
+        <h3>Household sync</h3>
+        <p className="stat-line">
+          Both phones share inventory, plan, favorites, and leftovers when they use the same code.
+          This phone is signed in as <strong>{person === 'annie' ? 'Annie' : 'Drew'}</strong>.
+        </p>
+        <div className="person-picker compact" role="group" aria-label="Who is using this phone">
+          <button
+            type="button"
+            className={person === 'annie' ? 'person-chip active' : 'person-chip'}
+            onClick={() => onSetPerson('annie')}
+          >
+            Annie
+          </button>
+          <button
+            type="button"
+            className={person === 'drew' ? 'person-chip active' : 'person-chip'}
+            onClick={() => onSetPerson('drew')}
+          >
+            Drew
+          </button>
+        </div>
+        <p className="household-code-line">
+          Shared code: <code className="household-code">{householdCode}</code>
+        </p>
+        <p className="stat-line">
+          Sync:{' '}
+          {syncStatus === 'syncing'
+            ? 'updating…'
+            : syncStatus === 'ok'
+              ? 'up to date'
+              : syncStatus === 'offline'
+                ? 'offline — using this phone’s copy'
+                : syncStatus === 'error'
+                  ? 'couldn’t reach sync'
+                  : 'ready'}
+          {lastSyncedAt ? ` · last cloud edit ${new Date(lastSyncedAt).toLocaleString()}` : ''}
+        </p>
+        {syncError && <p className="gate-error">{syncError}</p>}
+        <div className="option-actions sync-actions">
+          <button type="button" className="btn btn-primary" onClick={onSyncNow}>
+            Sync now
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Leave this household on this phone? Data stays in the cloud for the other phone.',
+                )
+              ) {
+                onLeaveHousehold()
+              }
+            }}
+          >
+            Leave household
+          </button>
         </div>
       </div>
 

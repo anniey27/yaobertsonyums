@@ -55,6 +55,8 @@ export type EquipmentItem = {
   notes?: string
 }
 
+export type PersonId = 'annie' | 'drew'
+
 export type MealType = 'dinner' | 'lunch'
 export type MealFor = 'both' | 'annie' | 'drew'
 export type CookBy = 'annie' | 'drew' | 'both' | 'either'
@@ -132,6 +134,8 @@ export type PlannedMeal = {
   slotKind: SlotKind
   minutes?: number
   steps?: string[]
+  /** Who assigned / last edited this slot */
+  assignedBy?: PersonId
 }
 
 export type LeftoverLog = {
@@ -157,4 +161,7 @@ export type AppState = {
   weekPlan: PlannedMeal[]
   weekStart: string
   seedVersion: number
+  /** Last person who edited shared household state */
+  lastEditedBy?: PersonId
+  lastEditedAt?: string
 }

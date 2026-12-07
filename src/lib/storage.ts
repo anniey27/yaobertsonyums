@@ -95,6 +95,8 @@ function migrate(parsed: AppState): AppState {
     weekPlan,
     weekStart: parsed.weekStart || base.weekStart,
     seedVersion: SEED_VERSION,
+    lastEditedBy: parsed.lastEditedBy,
+    lastEditedAt: parsed.lastEditedAt,
   }
 }
 

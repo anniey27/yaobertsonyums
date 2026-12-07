@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarView } from './components/CalendarView'
+import { HouseholdGate } from './components/HouseholdGate'
 import { InventoryView } from './components/InventoryView'
 import { PlanView } from './components/PlanView'
 import { PreferencesView } from './components/PreferencesView'
@@ -136,6 +137,12 @@ export default function App() {
     setRecipeId(null)
   }
 
+  if (!household.session) {
+    return <HouseholdGate onJoin={household.joinHousehold} />
+  }
+
+  const personLabel = household.session.person === 'annie' ? 'Annie' : 'Drew'
+
   if (activeRecipe) {
     return (
       <div className="app-shell recipe-shell">
@@ -163,6 +170,33 @@ export default function App() {
         <div className="brand-mark">
           <h1>Yums</h1>
           <span className="brand-dot" aria-hidden />
+        </div>
+        <div className="brand-session">
+          <div className="person-picker compact header-person" role="group" aria-label="Who is using this phone">
+            <button
+              type="button"
+              className={household.session.person === 'annie' ? 'person-chip active' : 'person-chip'}
+              onClick={() => household.setPerson('annie')}
+            >
+              Annie
+            </button>
+            <button
+              type="button"
+              className={household.session.person === 'drew' ? 'person-chip active' : 'person-chip'}
+              onClick={() => household.setPerson('drew')}
+            >
+              Drew
+            </button>
+          </div>
+          <p className="sync-pill" title={household.syncError ?? undefined}>
+            {household.syncStatus === 'syncing'
+              ? 'Syncing…'
+              : household.syncStatus === 'error'
+                ? 'Sync issue'
+                : household.syncStatus === 'offline'
+                  ? 'Offline'
+                  : `Shared · ${personLabel}`}
+          </p>
         </div>
         <p className="brand-tagline">
           Annie & Drew’s kitchen notebook — what’s on hand, what you can cook, leftovers, and who
@@ -230,6 +264,14 @@ export default function App() {
             preferences={state.preferences}
             staples={state.staples}
             equipment={state.equipment}
+            person={household.session.person}
+            householdCode={household.session.householdCode}
+            syncStatus={household.syncStatus}
+            syncError={household.syncError}
+            lastSyncedAt={household.lastSyncedAt}
+            onSetPerson={household.setPerson}
+            onSyncNow={household.syncNow}
+            onLeaveHousehold={household.leaveHousehold}
             onSavePreferences={household.setPreferences}
             onAddStaple={household.addStaple}
             onRemoveStaple={household.removeStaple}
