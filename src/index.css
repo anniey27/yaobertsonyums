@@ -865,11 +865,18 @@ textarea {
   align-items: end;
   justify-items: center;
   padding: 1rem;
-  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 .assign-sheet {
-  max-height: min(85dvh, 640px);
+  max-height: min(75dvh, 640px);
+}
+
+@media (min-width: 721px) {
+  .assign-layer,
+  .yaobert-layer {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .yaobert-scrim {
