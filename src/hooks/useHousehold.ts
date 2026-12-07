@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createSeedState } from '../data/seed'
 import { mondayOf } from '../lib/dates'
-import { suggestWeek } from '../lib/meals'
+import { normalizeMeal, suggestTurkeyLunch, suggestWeek } from '../lib/meals'
 import { loadState, resetToSeed, saveState } from '../lib/storage'
 import type {
   AppState,
+  EquipmentItem,
   InventoryItem,
   PlannedMeal,
   PreferenceProfile,
@@ -28,7 +29,7 @@ export function useHousehold() {
     saveState(state)
   }, [state, ready])
 
-  function update( partial: Partial<AppState> | ((prev: AppState) => AppState)) {
+  function update(partial: Partial<AppState> | ((prev: AppState) => AppState)) {
     setState((prev) => (typeof partial === 'function' ? partial(prev) : { ...prev, ...partial }))
   }
 
@@ -75,26 +76,70 @@ export function useHousehold() {
     }))
   }
 
+  function addEquipment(item: Omit<EquipmentItem, 'id'> & { id?: string }) {
+    const next: EquipmentItem = { id: item.id ?? uid('equip'), name: item.name, notes: item.notes }
+    update((prev) => ({ ...prev, equipment: [...prev.equipment, next] }))
+  }
+
+  function removeEquipment(id: string) {
+    update((prev) => ({
+      ...prev,
+      equipment: prev.equipment.filter((e) => e.id !== id),
+    }))
+  }
+
   function setMeal(meal: PlannedMeal) {
+    const normalized = normalizeMeal(meal)
     update((prev) => {
-      const others = prev.weekPlan.filter((m) => m.day !== meal.day)
-      return { ...prev, weekPlan: [...others, meal].sort((a, b) => a.day.localeCompare(b.day)) }
+      const others = prev.weekPlan.filter((m) => m.id !== normalized.id)
+      // Also replace same day+type+person slot if id differs
+      const filtered = others.filter(
+        (m) =>
+          !(
+            m.day === normalized.day &&
+            m.mealType === normalized.mealType &&
+            m.forWhom === normalized.forWhom
+          ),
+      )
+      return {
+        ...prev,
+        weekPlan: [...filtered, normalized].sort((a, b) => {
+          const day = a.day.localeCompare(b.day)
+          if (day !== 0) return day
+          if (a.mealType === b.mealType) return a.forWhom.localeCompare(b.forWhom)
+          return a.mealType === 'lunch' ? -1 : 1
+        }),
+      }
     })
   }
 
-  function clearMeal(day: string) {
+  function clearMeal(id: string) {
     update((prev) => ({
       ...prev,
-      weekPlan: prev.weekPlan.filter((m) => m.day !== day),
+      weekPlan: prev.weekPlan.filter((m) => m.id !== id),
     }))
   }
 
   function generateWeek(replaceAll = true) {
     update((prev) => {
       const weekStart = prev.weekStart || mondayOf(new Date())
-      const existing = replaceAll ? [] : prev.weekPlan
-      const weekPlan = suggestWeek(prev.inventory, weekStart, existing)
+      const lunches = prev.weekPlan.filter((m) => (m.mealType ?? 'dinner') === 'lunch')
+      const existingDinners = replaceAll
+        ? []
+        : prev.weekPlan.filter((m) => (m.mealType ?? 'dinner') === 'dinner')
+      const dinners = suggestWeek(prev.inventory, weekStart, existingDinners)
+      let weekPlan = [...dinners, ...lunches]
+      const turkeyLunch = suggestTurkeyLunch(prev.inventory, weekStart, weekPlan)
+      if (turkeyLunch) weekPlan = [...weekPlan, turkeyLunch]
       return { ...prev, weekStart, weekPlan }
+    })
+  }
+
+  function addDrewTurkeyLunch() {
+    update((prev) => {
+      const lunch = suggestTurkeyLunch(prev.inventory, prev.weekStart, prev.weekPlan)
+      if (!lunch) return prev
+      return { ...prev, weekPlan: [...prev.weekPlan, lunch] }
     })
   }
 
@@ -112,12 +157,6 @@ export function useHousehold() {
     setState(resetToSeed())
   }
 
-  function ensureWeekStart() {
-    if (!state.weekStart) {
-      update({ weekStart: mondayOf(new Date()) })
-    }
-  }
-
   return {
     state: state ?? createSeedState(),
     ready,
@@ -127,11 +166,13 @@ export function useHousehold() {
     setPreferences,
     addStaple,
     removeStaple,
+    addEquipment,
+    removeEquipment,
     setMeal,
     clearMeal,
     generateWeek,
+    addDrewTurkeyLunch,
     shiftWeek,
     reset,
-    ensureWeekStart,
   }
 }

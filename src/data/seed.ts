@@ -1,4 +1,11 @@
-import type { AppState, InventoryItem, Staple } from '../types'
+import type {
+  AppState,
+  EquipmentItem,
+  InventoryItem,
+  PreferenceProfile,
+  Staple,
+  StapleCategory,
+} from '../types'
 import { mondayOf } from '../lib/dates'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -10,6 +17,10 @@ function item(
     addedAt: today(),
     ...partial,
   }
+}
+
+function staple(id: string, name: string, category: StapleCategory, notes?: string): Staple {
+  return { id, name, category, notes }
 }
 
 /** Seed inventory from Annie's household capture (Dec 6, 2026). */
@@ -37,6 +48,14 @@ export const SEED_INVENTORY: InventoryItem[] = [
     location: 'fridge',
     quantity: 'leftovers',
     urgency: 'use-soon',
+  }),
+  item({
+    id: 'turkey-stuffing',
+    name: 'Leftover turkey & stuffing',
+    location: 'fridge',
+    quantity: 'leftovers',
+    urgency: 'use-soon',
+    notes: 'Good as Drew’s lunch tomorrow',
   }),
   item({
     id: 'chicken-sausage',
@@ -327,26 +346,107 @@ export const SEED_INVENTORY: InventoryItem[] = [
   }),
 ]
 
+/** Seasonings / oils / sauces from household prefs capture. */
 export const SEED_STAPLES: Staple[] = [
-  { id: 's-soy', name: 'Soy sauce', category: 'sauce' },
-  { id: 's-oil', name: 'Cooking oil', category: 'oil' },
-  { id: 's-salt', name: 'Salt & pepper', category: 'seasoning' },
-  { id: 's-garlic', name: 'Garlic (assumed)', category: 'seasoning', notes: 'Confirm / update' },
-  { id: 's-butter', name: 'Butter', category: 'other', notes: 'Confirm in fridge' },
+  staple('s-soy', 'Soy sauce', 'sauce'),
+  staple('s-mirin', 'Mirin', 'sauce'),
+  staple('s-fish', 'Fish sauce', 'sauce'),
+  staple('s-honey', 'Honey', 'sweetener'),
+  staple('s-brown-sugar', 'Brown sugar', 'sweetener'),
+  staple('s-sesame-oil', 'Sesame oil', 'oil'),
+  staple('s-shaoxing', 'Shaoxing wine', 'sauce'),
+  staple('s-dark-soy', 'Dark soy sauce', 'sauce'),
+  staple('s-rice-vinegar', 'Rice vinegar', 'sauce'),
+  staple('s-oyster', 'Oyster sauce', 'sauce'),
+  staple('s-chili-oil', 'Chili oil', 'sauce', 'Heat on the side for Drew — Annie skips'),
+  staple('s-tabasco', 'Tabasco', 'condiment', 'Drew'),
+  staple('s-cholula', 'Cholula', 'condiment', 'Drew'),
+  staple('s-mayo', 'Mayo', 'condiment'),
+  staple('s-mustard', 'Mustard', 'condiment'),
+  staple('s-ketchup', 'Ketchup', 'condiment'),
+  staple('s-kewpie', 'Kewpie mayo', 'condiment'),
+  staple('s-lemon', 'Lemon juice', 'condiment'),
+  staple('s-ranch', 'Ranch', 'condiment'),
+  staple('s-caesar', 'Caesar dressing', 'condiment'),
+  staple('s-sundried', 'Sundried tomatoes', 'other'),
+  staple('s-giardiniera', 'Hot giardiniera sando sauce', 'condiment', 'Drew sandwiches'),
+  staple('s-parmesan', 'Grated Parmesan', 'other'),
+  staple('s-beef-stock', 'Beef stock', 'stock'),
+  staple('s-chicken-stock', 'Chicken stock', 'stock'),
+  staple('s-cfa', 'Chick-fil-A sauce', 'condiment'),
+  staple('s-chili-flakes', 'Red chili flakes', 'seasoning', 'Optional heat — not for Annie’s plate'),
+  staple('s-salt', 'Salt', 'seasoning'),
+  staple('s-pepper', 'Pepper', 'seasoning'),
+  staple('s-garlic-powder', 'Garlic powder', 'seasoning'),
+  staple('s-onion-powder', 'Onion powder', 'seasoning'),
+  staple('s-garlic-salt', 'Garlic salt', 'seasoning'),
+  staple('s-taco', 'Taco seasoning', 'seasoning'),
+  staple('s-basil', 'Basil', 'seasoning'),
+  staple('s-everything', 'Everything bagel seasoning', 'seasoning'),
+  staple('s-italian', 'Italian seasoning', 'seasoning'),
+  staple('s-smoked-paprika', 'Smoked paprika', 'seasoning'),
+  staple('s-bouillon', 'Chicken bouillon', 'seasoning'),
+  staple('s-steak-blend', 'Steak blend seasoning', 'seasoning'),
+  staple('s-woodfired-garlic', 'Woodfired garlic', 'seasoning'),
+  staple('s-spicy-garlic-crunch', 'Spicy garlic crunch', 'seasoning', 'Drew / optional side heat'),
+  staple('s-parsley', 'Parsley', 'seasoning'),
+  staple('s-cinnamon', 'Cinnamon', 'seasoning'),
+  staple('s-cooking-oil', 'Cooking oil', 'oil'),
 ]
 
-export const SEED_VERSION = 1
+export const SEED_EQUIPMENT: EquipmentItem[] = [
+  { id: 'e-pots', name: 'Costco stainless pots & pans' },
+  { id: 'e-grater', name: 'Cheese grater' },
+  { id: 'e-rice-cooker', name: 'Rice cooker' },
+  { id: 'e-air-fryer', name: 'Air fryer' },
+  { id: 'e-kettle', name: 'Kettle' },
+  { id: 'e-boards', name: 'Cutting boards' },
+  { id: 'e-knives', name: 'Knives' },
+  { id: 'e-measuring', name: 'Measuring cups' },
+  { id: 'e-whisk', name: 'Whisk' },
+  { id: 'e-utensils', name: 'Cooking utensils' },
+  { id: 'e-thermo', name: 'Meat thermometer' },
+  { id: 'e-steak-weight', name: 'Steak weight' },
+  { id: 'e-sushi', name: 'Bamboo sushi shaper' },
+  { id: 'e-musubi', name: 'Spam musubi shaper' },
+  { id: 'e-colander', name: 'Colander' },
+  { id: 'e-drainer', name: 'Drainer' },
+  { id: 'e-oven', name: 'Oven' },
+  { id: 'e-microwave', name: 'Microwave' },
+  { id: 'e-spinner', name: 'Salad / fruit spinner' },
+]
+
+export const SEED_PREFERENCES: PreferenceProfile = {
+  annie: {
+    name: 'Annie',
+    background: 'Chinese',
+    likes: 'Asian meals, pasta, easy weeknight dinners',
+    dislikes: 'Spicy food (hates spicy)',
+    notes: 'Keep shared dinners mild; heat on the side if Drew wants it.',
+  },
+  drew: {
+    name: 'Drew',
+    background: 'White / “white meals”',
+    likes: 'Everything including spicy; sandwiches; Mexican; pasta; easy dinners',
+    dislikes: '',
+    notes: 'Leans sandwiches & Mexican more than Annie. Fine with heat.',
+  },
+  shared:
+    'Pasta, Asian, easy-to-cook dinners. Sandwiches and Mexican more for Drew. Primary loop is dinners; lunches are optional labels (leftovers, who eats them).',
+  dietary: '',
+  avoid: 'Spicy shared dinners — Annie hates spicy. Optional chili oil / Cholula / Tabasco on the side for Drew only.',
+  notes: 'Shared household — Annie & Drew.',
+}
+
+/** Bump when seed inventory / prefs / staples / equipment change meaningfully. */
+export const SEED_VERSION = 2
 
 export function createSeedState(): AppState {
   return {
     inventory: SEED_INVENTORY.map((i) => ({ ...i })),
-    preferences: {
-      tastes: '',
-      dietary: '',
-      avoid: '',
-      notes: 'Shared household — Annie & partner. Fill in tastes and dietary notes over time.',
-    },
+    preferences: structuredClone(SEED_PREFERENCES),
     staples: SEED_STAPLES.map((s) => ({ ...s })),
+    equipment: SEED_EQUIPMENT.map((e) => ({ ...e })),
     weekPlan: [],
     weekStart: mondayOf(new Date()),
     seedVersion: SEED_VERSION,

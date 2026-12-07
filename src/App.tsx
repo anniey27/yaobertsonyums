@@ -19,8 +19,8 @@ export default function App() {
           <span className="brand-dot" aria-hidden />
         </div>
         <p>
-          Shared dinner planning for your kitchen — track what’s in the fridge, freezer, and
-          pantry, then build a week from what you already have.
+          Shared dinner planning for Annie & Drew — track what’s in the kitchen, plan mild shared
+          dinners (heat on the side), and label leftovers as lunch.
         </p>
       </header>
 
@@ -44,7 +44,7 @@ export default function App() {
           className={tab === 'prefs' ? 'active' : ''}
           onClick={() => setTab('prefs')}
         >
-          Tastes & staples
+          Tastes & gear
         </button>
       </nav>
 
@@ -66,6 +66,7 @@ export default function App() {
           onShiftWeek={household.shiftWeek}
           onSaveMeal={household.setMeal}
           onClearMeal={household.clearMeal}
+          onAddDrewTurkeyLunch={household.addDrewTurkeyLunch}
         />
       )}
 
@@ -73,9 +74,12 @@ export default function App() {
         <PreferencesView
           preferences={state.preferences}
           staples={state.staples}
+          equipment={state.equipment}
           onSavePreferences={household.setPreferences}
           onAddStaple={household.addStaple}
           onRemoveStaple={household.removeStaple}
+          onAddEquipment={household.addEquipment}
+          onRemoveEquipment={household.removeEquipment}
           onReset={household.reset}
         />
       )}

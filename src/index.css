@@ -580,6 +580,45 @@ textarea {
   border-top: 1px dashed var(--line);
 }
 
+.people-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.85rem;
+}
+
+.person-card {
+  padding: 0.9rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 0.55rem;
+}
+
+.person-card h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  color: var(--forest-deep);
+}
+
+.meal-slot {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.65rem 0;
+  border-top: 1px dashed rgba(47, 93, 74, 0.12);
+}
+
+.meal-slot:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+
+.meal-lunch {
+  padding-left: 0.55rem;
+  border-left: 3px solid var(--honey);
+}
+
 @media (max-width: 640px) {
   .app-shell {
     width: min(100%, calc(100% - 1.25rem));

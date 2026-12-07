@@ -1,29 +1,45 @@
 import { useEffect, useState } from 'react'
-import type { PreferenceProfile, Staple } from '../types'
+import type { EquipmentItem, PreferenceProfile, Staple, StapleCategory } from '../types'
 
 type Props = {
   preferences: PreferenceProfile
   staples: Staple[]
+  equipment: EquipmentItem[]
   onSavePreferences: (p: PreferenceProfile) => void
   onAddStaple: (s: Omit<Staple, 'id'>) => void
   onRemoveStaple: (id: string) => void
+  onAddEquipment: (e: Omit<EquipmentItem, 'id'>) => void
+  onRemoveEquipment: (id: string) => void
   onReset: () => void
 }
 
-const CATEGORIES: Staple['category'][] = ['sauce', 'seasoning', 'oil', 'grain', 'other']
+const CATEGORIES: StapleCategory[] = [
+  'sauce',
+  'seasoning',
+  'oil',
+  'sweetener',
+  'stock',
+  'condiment',
+  'other',
+]
 
 export function PreferencesView({
   preferences,
   staples,
+  equipment,
   onSavePreferences,
   onAddStaple,
   onRemoveStaple,
+  onAddEquipment,
+  onRemoveEquipment,
   onReset,
 }: Props) {
   const [prefs, setPrefs] = useState(preferences)
   const [savedFlash, setSavedFlash] = useState(false)
   const [stapleName, setStapleName] = useState('')
-  const [stapleCategory, setStapleCategory] = useState<Staple['category']>('seasoning')
+  const [stapleCategory, setStapleCategory] = useState<StapleCategory>('seasoning')
+  const [equipName, setEquipName] = useState('')
+  const [stapleFilter, setStapleFilter] = useState<StapleCategory | 'all'>('all')
 
   useEffect(() => {
     setPrefs(preferences)
@@ -43,66 +59,160 @@ export function PreferencesView({
     setStapleName('')
   }
 
+  function addEquip(e: React.FormEvent) {
+    e.preventDefault()
+    if (!equipName.trim()) return
+    onAddEquipment({ name: equipName.trim() })
+    setEquipName('')
+  }
+
+  const filteredStaples =
+    stapleFilter === 'all' ? staples : staples.filter((s) => s.category === stapleFilter)
+
   return (
     <section className="panel">
       <div className="section-head">
         <div>
-          <h2>Tastes & staples</h2>
-          <p>Light for v1 — dump seasonings, sauces, and household likes so plans get smarter over time.</p>
+          <h2>Tastes, staples & gear</h2>
+          <p>
+            Annie hates spicy; Drew likes heat — shared dinners stay mild with optional heat on the
+            side. Seasonings and equipment are seeded from your kitchen.
+          </p>
         </div>
       </div>
 
       <div className="prefs-grid">
-        <form className="prefs-block" onSubmit={savePrefs}>
-          <h3>Household tastes</h3>
-          <div className="form-grid">
-            <label className="field" style={{ gridColumn: '1 / -1' }}>
-              What you both like
-              <textarea
-                value={prefs.tastes}
-                onChange={(e) => setPrefs((p) => ({ ...p, tastes: e.target.value }))}
-                placeholder="Weeknight stir-fries, pasta, cozy bowls, spicy..."
-              />
-            </label>
-            <label className="field" style={{ gridColumn: '1 / -1' }}>
-              Dietary notes
-              <textarea
-                value={prefs.dietary}
-                onChange={(e) => setPrefs((p) => ({ ...p, dietary: e.target.value }))}
-                placeholder="No shellfish, prefer less dairy, etc."
-              />
-            </label>
-            <label className="field" style={{ gridColumn: '1 / -1' }}>
-              Avoid
-              <textarea
-                value={prefs.avoid}
-                onChange={(e) => setPrefs((p) => ({ ...p, avoid: e.target.value }))}
-                placeholder="Ingredients or vibes to skip"
-              />
-            </label>
-            <label className="field" style={{ gridColumn: '1 / -1' }}>
-              Other notes
-              <textarea
-                value={prefs.notes}
-                onChange={(e) => setPrefs((p) => ({ ...p, notes: e.target.value }))}
-              />
-            </label>
+        <div className="prefs-block person-grid">
+          <h3>Annie & Drew</h3>
+          <div className="people-cards">
+            <div className="person-card">
+              <h4>{prefs.annie.name}</h4>
+              <p className="stat-line">{prefs.annie.background}</p>
+              <label className="field">
+                Likes
+                <textarea
+                  value={prefs.annie.likes}
+                  onChange={(e) =>
+                    setPrefs((p) => ({ ...p, annie: { ...p.annie, likes: e.target.value } }))
+                  }
+                />
+              </label>
+              <label className="field">
+                Dislikes
+                <textarea
+                  value={prefs.annie.dislikes}
+                  onChange={(e) =>
+                    setPrefs((p) => ({ ...p, annie: { ...p.annie, dislikes: e.target.value } }))
+                  }
+                />
+              </label>
+              <label className="field">
+                Notes
+                <textarea
+                  value={prefs.annie.notes}
+                  onChange={(e) =>
+                    setPrefs((p) => ({ ...p, annie: { ...p.annie, notes: e.target.value } }))
+                  }
+                />
+              </label>
+            </div>
+            <div className="person-card">
+              <h4>{prefs.drew.name}</h4>
+              <p className="stat-line">{prefs.drew.background}</p>
+              <label className="field">
+                Likes
+                <textarea
+                  value={prefs.drew.likes}
+                  onChange={(e) =>
+                    setPrefs((p) => ({ ...p, drew: { ...p.drew, likes: e.target.value } }))
+                  }
+                />
+              </label>
+              <label className="field">
+                Dislikes
+                <textarea
+                  value={prefs.drew.dislikes}
+                  onChange={(e) =>
+                    setPrefs((p) => ({ ...p, drew: { ...p.drew, dislikes: e.target.value } }))
+                  }
+                />
+              </label>
+              <label className="field">
+                Notes
+                <textarea
+                  value={prefs.drew.notes}
+                  onChange={(e) =>
+                    setPrefs((p) => ({ ...p, drew: { ...p.drew, notes: e.target.value } }))
+                  }
+                />
+              </label>
+            </div>
           </div>
-          <div className="form-actions" style={{ marginTop: '0.75rem' }}>
-            <button type="submit" className="btn btn-primary">
-              {savedFlash ? 'Saved' : 'Save tastes'}
-            </button>
-          </div>
-        </form>
+
+          <form onSubmit={savePrefs} style={{ marginTop: '1rem' }}>
+            <div className="form-grid">
+              <label className="field" style={{ gridColumn: '1 / -1' }}>
+                Shared cooking style
+                <textarea
+                  value={prefs.shared}
+                  onChange={(e) => setPrefs((p) => ({ ...p, shared: e.target.value }))}
+                />
+              </label>
+              <label className="field" style={{ gridColumn: '1 / -1' }}>
+                Avoid (especially for shared dinners)
+                <textarea
+                  value={prefs.avoid}
+                  onChange={(e) => setPrefs((p) => ({ ...p, avoid: e.target.value }))}
+                />
+              </label>
+              <label className="field" style={{ gridColumn: '1 / -1' }}>
+                Dietary notes
+                <textarea
+                  value={prefs.dietary}
+                  onChange={(e) => setPrefs((p) => ({ ...p, dietary: e.target.value }))}
+                />
+              </label>
+              <label className="field" style={{ gridColumn: '1 / -1' }}>
+                Other notes
+                <textarea
+                  value={prefs.notes}
+                  onChange={(e) => setPrefs((p) => ({ ...p, notes: e.target.value }))}
+                />
+              </label>
+            </div>
+            <div className="form-actions" style={{ marginTop: '0.75rem' }}>
+              <button type="submit" className="btn btn-primary">
+                {savedFlash ? 'Saved' : 'Save tastes'}
+              </button>
+            </div>
+          </form>
+        </div>
 
         <div className="prefs-block">
           <h3>Sauces & seasonings</h3>
-          <p className="stat-line">
-            Start a running list of kitchen staples. Suggestions already assume basics like oil and soy.
-          </p>
+          <p className="stat-line">{staples.length} staples seeded — filter or add more anytime.</p>
+          <div className="toolbar" style={{ marginTop: '0.5rem' }}>
+            <button
+              type="button"
+              className={`filter-chip ${stapleFilter === 'all' ? 'active' : ''}`}
+              onClick={() => setStapleFilter('all')}
+            >
+              All
+            </button>
+            {CATEGORIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`filter-chip ${stapleFilter === c ? 'active' : ''}`}
+                onClick={() => setStapleFilter(c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
           <div className="staple-list">
-            {staples.map((s) => (
-              <span key={s.id} className="staple-pill">
+            {filteredStaples.map((s) => (
+              <span key={s.id} className="staple-pill" title={s.notes}>
                 {s.name}
                 <span className="stat-line">· {s.category}</span>
                 <button type="button" aria-label={`Remove ${s.name}`} onClick={() => onRemoveStaple(s.id)}>
@@ -110,7 +220,6 @@ export function PreferencesView({
                 </button>
               </span>
             ))}
-            {staples.length === 0 && <span className="stat-line">No staples yet.</span>}
           </div>
 
           <form className="inline-add" onSubmit={addStaple}>
@@ -119,14 +228,14 @@ export function PreferencesView({
               <input
                 value={stapleName}
                 onChange={(e) => setStapleName(e.target.value)}
-                placeholder="Gochujang, cumin, sesame oil…"
+                placeholder="Gochujang, cumin…"
               />
             </label>
             <label className="field">
               Category
               <select
                 value={stapleCategory}
-                onChange={(e) => setStapleCategory(e.target.value as Staple['category'])}
+                onChange={(e) => setStapleCategory(e.target.value as StapleCategory)}
               >
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -139,16 +248,45 @@ export function PreferencesView({
               Add
             </button>
           </form>
+        </div>
+
+        <div className="prefs-block">
+          <h3>Equipment</h3>
+          <p className="stat-line">{equipment.length} tools — rice cooker, air fryer, musubi shaper, and more.</p>
+          <div className="staple-list">
+            {equipment.map((e) => (
+              <span key={e.id} className="staple-pill">
+                {e.name}
+                <button type="button" aria-label={`Remove ${e.name}`} onClick={() => onRemoveEquipment(e.id)}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+          <form className="inline-add" onSubmit={addEquip}>
+            <label className="field">
+              Add gear
+              <input
+                value={equipName}
+                onChange={(e) => setEquipName(e.target.value)}
+                placeholder="Instant Pot, wok…"
+              />
+            </label>
+            <button type="submit" className="btn btn-primary">
+              Add
+            </button>
+          </form>
 
           <div className="danger-zone">
             <p className="stat-line">
-              Need a clean slate? Reset reloads Annie’s seeded inventory and clears the week plan.
+              Reset reloads seeded inventory, Annie/Drew prefs, staples, equipment, and clears the week
+              plan.
             </p>
             <button
               type="button"
               className="btn btn-danger"
               onClick={() => {
-                if (window.confirm('Reset household data to the seed inventory?')) onReset()
+                if (window.confirm('Reset household data to the latest seed?')) onReset()
               }}
             >
               Reset to seed data
