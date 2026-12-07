@@ -160,6 +160,7 @@ export default function App() {
             onToggleFavorite={household.toggleFavorite}
             onLogLeftover={household.logLeftover}
             onRemoveLeftover={household.removeLeftover}
+            onAddRecipe={household.addRecipe}
             onGoToCalendar={() => setTab('calendar')}
             onOpenRecipe={openRecipe}
             pendingAssignId={pendingAssignId}

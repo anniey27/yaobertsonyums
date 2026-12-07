@@ -1,6 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDayLabel, weekDays } from '../lib/dates'
-import { assignOptionToDay, listMealOptions, type RankedMealOption } from '../lib/meals'
+import {
+  assignOptionToDay,
+  listMealOptions,
+  nextOptionsBatch,
+  OPTIONS_BATCH,
+  type RankedMealOption,
+} from '../lib/meals'
 import { recipeHref } from '../lib/recipeFormat'
 import type {
   CookBy,
@@ -32,6 +38,7 @@ type Props = {
     suggestedFor?: MealType | 'either'
   }) => void
   onRemoveLeftover: (id: string) => void
+  onAddRecipe?: (recipe: Recipe) => void
   onGoToCalendar?: () => void
   onOpenRecipe?: (id: string) => void
   pendingAssignId?: string | null
@@ -50,17 +57,59 @@ export function PlanView({
   onToggleFavorite,
   onLogLeftover,
   onRemoveLeftover,
+  onAddRecipe,
   onGoToCalendar,
   onOpenRecipe,
   pendingAssignId,
   onPendingAssignHandled,
 }: Props) {
   const days = weekDays(weekStart)
-  const options = useMemo(
+  const pool = useMemo(
     () => listMealOptions(inventory, preferences, recipes, favorites),
     [inventory, preferences, recipes, favorites],
   )
-  const favoriteOptions = options.filter(
+  const stretchPool = useMemo(
+    () => listMealOptions(inventory, preferences, recipes, favorites, { includeStretch: true }),
+    [inventory, preferences, recipes, favorites],
+  )
+
+  const [activeIds, setActiveIds] = useState<string[]>([])
+  const [declinedIds, setDeclinedIds] = useState<string[]>([])
+  const [refreshRound, setRefreshRound] = useState(0)
+  const [refreshNote, setRefreshNote] = useState<string | null>(null)
+  const seededRef = useRef(false)
+
+  const declinedSet = useMemo(() => new Set(declinedIds), [declinedIds])
+
+  // Initial batch — append-only after that (Refresh / Decline)
+  useEffect(() => {
+    if (seededRef.current) return
+    if (pool.length === 0) return
+    seededRef.current = true
+    setActiveIds(pool.slice(0, OPTIONS_BATCH).map((o) => o.id))
+  }, [pool])
+
+  // If inventory grows and we have empty list (all declined), allow reseed from new pool items
+  useEffect(() => {
+    if (!seededRef.current) return
+    if (activeIds.length > 0) return
+    const next = pool.filter((o) => !declinedSet.has(o.id)).slice(0, OPTIONS_BATCH)
+    if (next.length) setActiveIds(next.map((o) => o.id))
+  }, [pool, activeIds.length, declinedSet])
+
+  const optionById = useMemo(() => {
+    const map = new Map<string, RankedMealOption>()
+    for (const o of stretchPool) map.set(o.id, o)
+    for (const o of pool) map.set(o.id, o)
+    return map
+  }, [pool, stretchPool])
+
+  const shownOptions = useMemo(
+    () => activeIds.map((id) => optionById.get(id)).filter((o): o is RankedMealOption => !!o),
+    [activeIds, optionById],
+  )
+
+  const favoriteOptions = shownOptions.filter(
     (o) => favorites.includes(o.id) || favorites.includes(o.key),
   )
   const nameById = useMemo(() => new Map(inventory.map((i) => [i.id, i.name])), [inventory])
@@ -79,9 +128,9 @@ export function PlanView({
 
   const visibleOptions = useMemo(() => {
     if (filter === 'favorites') return favoriteOptions
-    if (filter === 'leftovers') return options.filter((o) => o.fromLeftover || o.source === 'leftover')
-    return options
-  }, [filter, options, favoriteOptions])
+    if (filter === 'leftovers') return shownOptions.filter((o) => o.fromLeftover || o.source === 'leftover')
+    return shownOptions
+  }, [filter, shownOptions, favoriteOptions])
 
   function openAssign(option: RankedMealOption) {
     setAssigning(option)
@@ -93,12 +142,18 @@ export function PlanView({
 
   useEffect(() => {
     if (!pendingAssignId) return
-    const opt = options.find((o) => o.id === pendingAssignId || o.key === pendingAssignId)
-    if (opt) openAssign(opt)
+    const opt =
+      shownOptions.find((o) => o.id === pendingAssignId || o.key === pendingAssignId) ||
+      pool.find((o) => o.id === pendingAssignId || o.key === pendingAssignId)
+    if (opt) {
+      if (!activeIds.includes(opt.id) && !declinedSet.has(opt.id)) {
+        setActiveIds((ids) => [...ids, opt.id])
+      }
+      openAssign(opt)
+    }
     onPendingAssignHandled?.()
-    // openAssign is stable enough for this one-shot handoff
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingAssignId, options])
+  }, [pendingAssignId, pool, shownOptions])
 
   function confirmAssign(e: React.FormEvent) {
     e.preventDefault()
@@ -128,14 +183,67 @@ export function PlanView({
     setShowLeftoverForm(false)
   }
 
+  function declineOption(id: string) {
+    setDeclinedIds((d) => (d.includes(id) ? d : [...d, id]))
+    setActiveIds((ids) => ids.filter((x) => x !== id))
+    setRefreshNote(null)
+  }
+
+  function refreshMore() {
+    const nextRound = refreshRound + 1
+    // Prefer unused strict pool, then stretch (more recipes that need a grocery or two), then improv
+    const { added: fromStrict, improvised: noneYet } = nextOptionsBatch(
+      pool,
+      inventory,
+      activeIds,
+      declinedSet,
+      nextRound,
+      OPTIONS_BATCH,
+    )
+    void noneYet
+    let added = fromStrict
+    if (added.length < OPTIONS_BATCH) {
+      const need = OPTIONS_BATCH - added.length
+      const blocked = new Set([...activeIds, ...declinedIds, ...added.map((a) => a.id)])
+      const stretchExtras = stretchPool.filter((o) => !blocked.has(o.id)).slice(0, need)
+      added = [...added, ...stretchExtras]
+    }
+    if (added.length < OPTIONS_BATCH) {
+      const more = nextOptionsBatch(
+        [],
+        inventory,
+        [...activeIds, ...added.map((a) => a.id)],
+        declinedSet,
+        nextRound,
+        OPTIONS_BATCH - added.length,
+      )
+      added = [...added, ...more.added]
+      for (const recipe of more.improvised) onAddRecipe?.(recipe)
+    } else {
+      for (const recipe of added.filter((a) => a.source === 'improv')) onAddRecipe?.(recipe)
+    }
+
+    if (added.length === 0) {
+      setRefreshNote('No more new ideas right now — decline a few, add groceries, or ask Yaobert for a recipe.')
+      return
+    }
+
+    setRefreshRound(nextRound)
+    setActiveIds((ids) => [...ids, ...added.map((a) => a.id)])
+    setFilter('all')
+    setRefreshNote(`Added ${added.length} more option${added.length === 1 ? '' : 's'} — scroll to see them.`)
+  }
+
+  const remainingInPool = pool.filter((o) => !activeIds.includes(o.id) && !declinedSet.has(o.id)).length
+
   return (
     <section className="panel plan-panel">
       <div className="section-head">
         <div>
           <h2>Cook from what you have</h2>
           <p>
-            Browse meal options, open the full recipe page to cook, then assign a day. Your week lives
-            on the Calendar tab.
+            Browse meal options, open the full recipe page to cook, then assign a day. Refresh adds
+            more ideas; Decline removes one you don’t want. Your week lives on the Calendar tab.
           </p>
         </div>
       </div>
@@ -154,10 +262,33 @@ export function PlanView({
         </div>
       )}
 
+      {refreshNote && (
+        <div className="assign-toast refresh-toast">
+          <span>{refreshNote}</span>
+          <button type="button" className="btn btn-ghost" onClick={() => setRefreshNote(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <div className="options-col plan-options-solo">
-        <div className="col-label">
-          <h3>Meal options</h3>
-          <span className="stat-line">{options.length} from your kitchen</span>
+        <div className="col-label options-head">
+          <div>
+            <h3>Meal options</h3>
+            <span className="stat-line">
+              Showing {shownOptions.length}
+              {remainingInPool > 0 ? ` · ${remainingInPool} more in kitchen` : ''}
+              {declinedIds.length > 0 ? ` · ${declinedIds.length} declined` : ''}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary refresh-btn"
+            onClick={refreshMore}
+            title="Add more meal options without clearing the list"
+          >
+            Refresh · add more
+          </button>
         </div>
 
         <div className="toolbar">
@@ -211,18 +342,29 @@ export function PlanView({
               <article key={opt.id} className="option-card">
                 <div className="option-top">
                   <h4>{opt.title}</h4>
-                  <button
-                    type="button"
-                    className={`star-btn ${isFav ? 'on' : ''}`}
-                    aria-label={isFav ? 'Unfavorite' : 'Favorite'}
-                    onClick={() => onToggleFavorite(opt.id)}
-                  >
-                    {isFav ? '★' : '☆'}
-                  </button>
+                  <div className="option-top-actions">
+                    <button
+                      type="button"
+                      className={`star-btn ${isFav ? 'on' : ''}`}
+                      aria-label={isFav ? 'Unfavorite' : 'Favorite'}
+                      onClick={() => onToggleFavorite(opt.id)}
+                    >
+                      {isFav ? '★' : '☆'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost decline-btn"
+                      onClick={() => declineOption(opt.id)}
+                      title="Remove this option from the list"
+                    >
+                      Decline
+                    </button>
+                  </div>
                 </div>
                 <div className="tag-row">
                   <span className="soft-tag">~{opt.minutes} min</span>
                   <span className="soft-tag">{opt.steps?.length ?? 0} cook steps</span>
+                  {opt.source === 'improv' && <span className="soft-tag">fresh combo</span>}
                   {opt.heat === 'optional-side' && (
                     <span className="soft-tag">mild + side heat</span>
                   )}
@@ -283,9 +425,18 @@ export function PlanView({
           })}
           {visibleOptions.length === 0 && (
             <p className="empty-day">
-              Nothing in this filter — try All, or ask Yaobert to add a recipe.
+              {filter === 'all'
+                ? 'No options on the list — hit Refresh · add more, or ask Yaobert for a recipe.'
+                : 'Nothing in this filter — try All, or Refresh · add more.'}
             </p>
           )}
+        </div>
+
+        <div className="refresh-footer">
+          <button type="button" className="btn btn-primary refresh-btn" onClick={refreshMore}>
+            Refresh · add more
+          </button>
+          <p className="stat-line">Keeps your current list and appends a new batch of ideas.</p>
         </div>
 
         <div className="leftover-panel">

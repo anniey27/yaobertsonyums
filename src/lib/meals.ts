@@ -184,16 +184,30 @@ function leftoverOptions(inventory: InventoryItem[]): RankedMealOption[] {
     })
 }
 
+export const OPTIONS_BATCH = 6
+
 export function listMealOptions(
   inventory: InventoryItem[],
   prefs?: PreferenceProfile,
   recipes: Recipe[] = [],
   favorites: string[] = [],
+  opts?: { includeStretch?: boolean },
 ): RankedMealOption[] {
   const library = allRecipes(recipes)
   const scored = library
-    .map((recipe) => scoreRecipe(recipe, inventory, prefs, favorites))
+    .map((recipe) => {
+      if (opts?.includeStretch) {
+        // Stretch: temporarily treat seed recipes as custom so missing-half filter won't drop them
+        return scoreRecipe({ ...recipe, source: recipe.source === 'seed' ? 'stretch' : recipe.source }, inventory, prefs, favorites)
+      }
+      return scoreRecipe(recipe, inventory, prefs, favorites)
+    })
     .filter((x): x is RankedMealOption => !!x && x.score > 0)
+    .map((opt) => {
+      // restore original source label on stretch passes
+      const original = library.find((r) => r.id === opt.id || r.key === opt.key)
+      return original ? { ...opt, source: original.source } : opt
+    })
 
   const leftovers = leftoverOptions(inventory)
   // Prefer leftover-specific cards; de-dupe turkey lunch if leftover card exists
@@ -204,6 +218,176 @@ export function listMealOptions(
   })
 
   return [...leftovers, ...filtered].sort((a, b) => b.score - a.score)
+}
+
+const PROTEIN_IDS = [
+  'pork-belly',
+  'chicken-sausage',
+  'tofu',
+  'salmon',
+  'ground-beef',
+  'chicken-breast',
+  'lamb-rolls',
+  'steaks',
+  'tuna',
+  'spam',
+  'nuggets',
+  'turkey-deli',
+  'turkey-stuffing',
+]
+const VEG_IDS = ['broccoli', 'bell-peppers', 'onions', 'romaine', 'seaweed']
+const CARB_IDS = ['rice', 'spiral-pasta', 'macaroni', 'udon', 'tortillas', 'mashed-potatoes', 'bagels']
+
+function pickRotating<T>(items: T[], round: number, offset: number): T | undefined {
+  if (!items.length) return undefined
+  return items[(round + offset) % items.length]
+}
+
+/** Fresh kitchen-combo meals when the library batch is exhausted — mild shared defaults. */
+export function improviseMealBatch(
+  inventory: InventoryItem[],
+  round: number,
+  excludeIds: Set<string>,
+  count: number = OPTIONS_BATCH,
+): RankedMealOption[] {
+  const byId = new Map(inventory.map((i) => [i.id, i]))
+  const proteins = PROTEIN_IDS.map((id) => byId.get(id)).filter(Boolean) as InventoryItem[]
+  const vegs = VEG_IDS.map((id) => byId.get(id)).filter(Boolean) as InventoryItem[]
+  const carbs = CARB_IDS.map((id) => byId.get(id)).filter(Boolean) as InventoryItem[]
+  if (proteins.length === 0 && vegs.length === 0) return []
+
+  const out: RankedMealOption[] = []
+  for (let i = 0; i < count * 3 && out.length < count; i++) {
+    const protein = pickRotating(proteins, round, i)
+    const veg = pickRotating(vegs, round, i + 1)
+    const carb = pickRotating(carbs, round, i + 2)
+    if (!protein && !veg) continue
+
+    const parts = [protein?.name, veg?.name, carb?.name].filter(Boolean)
+    const key = `improv-r${round}-${[protein?.id, veg?.id, carb?.id].filter(Boolean).join('-')}-i${i}`
+    const id = `recipe-${key}`
+    if (excludeIds.has(id) || out.some((o) => o.id === id)) continue
+
+    const title =
+      protein && veg && carb
+        ? `${protein.name} skillet with ${veg.name} + ${carb.name}`
+        : protein && carb
+          ? `${protein.name} over ${carb.name}`
+          : protein && veg
+            ? `${protein.name} & ${veg.name} pan`
+            : parts.join(' + ')
+
+    const ingredients = [protein, veg, carb]
+      .filter(Boolean)
+      .map((item) => ({
+        name: item!.name,
+        amount: item!.quantity || 'as needed',
+        inventoryId: item!.id,
+      }))
+
+    const heatSide = /pork|lamb|sausage|steak/i.test(title)
+    const recipe: Recipe = {
+      id,
+      key,
+      title,
+      notes: `Improvised from what’s on hand (${parts.join(', ')}). Mild for Annie; heat on the side for Drew if you want.`,
+      intro: `A fresh combo built from your kitchen: ${parts.join(', ')}. Keep seasoning simple and shared-mild — soy, garlic, salt, pepper — and park chili oil or Cholula next to Drew’s plate only.`,
+      servings: '2',
+      onePot: true,
+      equipment: [
+        { name: 'Large skillet or wok', purpose: 'Cook protein and veg together' },
+        { name: 'Knife + board', purpose: 'Quick prep' },
+        ...(carb ? [{ name: 'Pot or rice cooker', purpose: `Cook or reheat ${carb.name}` }] : []),
+      ],
+      ingredients,
+      steps: [
+        {
+          instruction: carb
+            ? `Start or reheat ${carb.name} so it’s ready when the skillet is done.`
+            : 'Set out plates and a serving bowl.',
+          minutes: 2,
+        },
+        {
+          instruction: protein
+            ? `Prep ${protein.name}: pat dry, slice or break up as needed, and season lightly with salt (and pepper).`
+            : `Chop ${veg?.name ?? 'veg'} into bite-size pieces.`,
+          minutes: 4,
+          tip: 'Dry surfaces brown; wet ones steam.',
+        },
+        {
+          instruction: protein
+            ? `Heat the skillet over medium-high. Cook ${protein.name} until browned and hot through.`
+            : `Warm a little oil in the skillet; add ${veg?.name ?? 'veg'}.`,
+          minutes: 7,
+          doneness: protein
+            ? 'Browned edges; cooked through (165°F for poultry).'
+            : 'Veg bright and just tender.',
+        },
+        {
+          instruction: veg
+            ? `Add ${veg.name}${protein ? ' to the pan' : ''}. Stir until tender-crisp and coated in the pan juices. Splash soy or a pinch of salt to taste.`
+            : 'Taste and adjust salt. Keep the pan mild — no chili in the shared food.',
+          minutes: 5,
+          why: 'Veg stays lively if you don’t cook it to mush.',
+          doneness: veg ? 'Bright color, slight bite.' : undefined,
+        },
+        {
+          instruction: carb
+            ? `Plate over ${carb.name}. Optional chili oil / Cholula only on Drew’s side.`
+            : 'Plate and serve. Optional heat on the side for Drew only.',
+          minutes: 2,
+        },
+      ],
+      serve: 'Shared mild plates; spicy extras stay optional and per-bowl.',
+      variations: [
+        'Fold in an egg if you have extras.',
+        'Leftovers → lunch box tomorrow.',
+        heatSide ? 'Drew: chili crisp on the side — never stirred into Annie’s portion.' : 'Add a squeeze of lemon or vinegar for brightness without heat.',
+      ],
+      minutes: 22,
+      priority: 50 - (round % 10),
+      heat: heatSide ? 'optional-side' : 'none',
+      style: carb && /pasta|udon|macaroni/i.test(carb.name)
+        ? 'pasta'
+        : carb && /tortilla/i.test(carb.name)
+          ? 'mexican'
+          : protein && /pork|tofu|spam|udon|rice/i.test(title)
+            ? 'asian'
+            : 'easy',
+      source: 'improv',
+      createdAt: new Date().toISOString().slice(0, 10),
+    }
+
+    out.push({
+      ...recipe,
+      score: 55 - i + (protein?.urgency === 'use-soon' ? 15 : 0),
+      haveCount: ingredients.length,
+      missingRequired: [],
+      missingOptional: [],
+      coverage: 1,
+      reasons: ['improvised from inventory', 'added by Refresh'],
+    })
+    excludeIds.add(id)
+  }
+  return out
+}
+
+/** Next batch to append: unused pool options first, then improvised combos. */
+export function nextOptionsBatch(
+  pool: RankedMealOption[],
+  inventory: InventoryItem[],
+  activeIds: string[],
+  declinedIds: Set<string>,
+  round: number,
+  batchSize: number = OPTIONS_BATCH,
+): { added: RankedMealOption[]; improvised: RankedMealOption[] } {
+  const blocked = new Set([...activeIds, ...declinedIds])
+  const fromPool = pool.filter((o) => !blocked.has(o.id)).slice(0, batchSize)
+  const improvised =
+    fromPool.length < batchSize
+      ? improviseMealBatch(inventory, round, new Set([...blocked, ...fromPool.map((o) => o.id)]), batchSize - fromPool.length)
+      : []
+  return { added: [...fromPool, ...improvised], improvised }
 }
 
 export function normalizeMeal(meal: PlannedMeal): PlannedMeal {
