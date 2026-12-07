@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createSeedState } from '../data/seed'
 import { mondayOf } from '../lib/dates'
+import type { SyncConflict } from '../lib/merge'
+import { mergeHousehold, toPayloadFromState } from '../lib/merge'
 import { normalizeMeal } from '../lib/meals'
 import { clearSession, loadSession, saveSession, type Session } from '../lib/session'
 import { loadState, resetToSeed, saveState } from '../lib/storage'
-import {
-  householdExists,
-  mergeSyncPayload,
-  pullHousehold,
-  pushHousehold,
-} from '../lib/sync'
+import { householdExists, pullHousehold, pushHousehold } from '../lib/sync'
+import { loadSyncBase, saveSyncBase } from '../lib/syncBase'
 import type {
   AppState,
   EquipmentItem,
@@ -27,6 +25,10 @@ function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`
 }
 
+function nowIso(): string {
+  return new Date().toISOString()
+}
+
 export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'error' | 'offline'
 
 export function useHousehold() {
@@ -36,8 +38,11 @@ export function useHousehold() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
+  const [conflicts, setConflicts] = useState<SyncConflict[]>([])
   const skipNextPush = useRef(false)
   const pushTimer = useRef<number | null>(null)
+  const bootDone = useRef(false)
+  const pushing = useRef(false)
   const stateRef = useRef(state)
   const sessionRef = useRef(session)
 
@@ -58,106 +63,238 @@ export function useHousehold() {
     saveState(state)
   }, [state, ready])
 
-  const pullNow = useCallback(async (code: string, reason: string) => {
-    setSyncStatus('syncing')
-    setSyncError(null)
-    try {
-      const remote = await pullHousehold(code)
-      if (remote) {
-        skipNextPush.current = true
-        setState((prev) => mergeSyncPayload(prev, remote.payload))
-        setLastSyncedAt(remote.envelope.updatedAt)
-      } else if (reason === 'join') {
-        throw new Error('No household found for that code. Check with Annie/Drew, or create one.')
-      }
-      setSyncStatus('ok')
-      return remote
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sync failed'
-      setSyncError(msg)
-      setSyncStatus(navigator.onLine === false ? 'offline' : 'error')
-      throw err
+  const applyRemoteMerge = useCallback((remotePayload: Parameters<typeof mergeHousehold>[1], remoteBy?: PersonId) => {
+    const base = loadSyncBase()
+    const localBy = sessionRef.current?.person
+    const merged = mergeHousehold(stateRef.current, remotePayload, base, localBy, remoteBy)
+    skipNextPush.current = true
+    setState(merged.state)
+    saveSyncBase(merged.basePayload)
+    if (merged.conflicts.length) {
+      setConflicts((prev) => {
+        const byId = new Map(prev.map((c) => [c.id, c]))
+        for (const c of merged.conflicts) byId.set(c.id, c)
+        return [...byId.values()]
+      })
     }
+    return merged
   }, [])
 
-  const pushNow = useCallback(async (code: string, person: PersonId, snapshot?: AppState) => {
-    setSyncStatus('syncing')
-    setSyncError(null)
-    try {
-      const envelope = await pushHousehold(code, snapshot ?? stateRef.current, person)
-      setLastSyncedAt(envelope.updatedAt)
-      setSyncStatus('ok')
-      return envelope
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sync failed'
-      setSyncError(msg)
-      setSyncStatus(navigator.onLine === false ? 'offline' : 'error')
-      throw err
-    }
-  }, [])
-
-  const joinHousehold = useCallback(
-    async (input: { person: PersonId; householdCode: string; mode: 'create' | 'join' }) => {
-      const code = input.householdCode.trim().toUpperCase()
-      if (input.mode === 'join') {
-        await pullNow(code, 'join')
-      } else {
-        const exists = await householdExists(code)
-        if (exists) {
-          // Creating with an existing code → join instead
-          await pullNow(code, 'join')
-        } else {
-          // First phone: push current (seed or local) state as the shared notebook
-          await pushNow(code, input.person, stateRef.current)
+  const pullNow = useCallback(
+    async (reason: string) => {
+      setSyncStatus('syncing')
+      setSyncError(null)
+      try {
+        const remote = await pullHousehold()
+        if (remote) {
+          applyRemoteMerge(remote.payload, remote.envelope.updatedBy)
+          setLastSyncedAt(remote.envelope.updatedAt)
+        } else if (reason === 'ensure' || reason === 'boot') {
+          const person = sessionRef.current?.person ?? 'annie'
+          const envelope = await pushHousehold(stateRef.current, person)
+          saveSyncBase(toPayloadFromState(stateRef.current))
+          setLastSyncedAt(envelope.updatedAt)
         }
+        setSyncStatus('ok')
+        return remote
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Sync failed'
+        setSyncError(msg)
+        setSyncStatus(navigator.onLine === false ? 'offline' : 'error')
+        throw err
       }
-      const next: Session = { person: input.person, householdCode: code }
+    },
+    [applyRemoteMerge],
+  )
+
+  /** Pull → 3-way merge → push, so we don't clobber the other phone. */
+  const pushNow = useCallback(
+    async (person: PersonId, snapshot?: AppState) => {
+      if (pushing.current) return
+      pushing.current = true
+      setSyncStatus('syncing')
+      setSyncError(null)
+      try {
+        let working = snapshot ?? stateRef.current
+        try {
+          const remote = await pullHousehold()
+          if (remote) {
+            const merged = mergeHousehold(
+              working,
+              remote.payload,
+              loadSyncBase(),
+              person,
+              remote.envelope.updatedBy,
+            )
+            working = merged.state
+            skipNextPush.current = true
+            setState(merged.state)
+            if (merged.conflicts.length) {
+              setConflicts((prev) => {
+                const byId = new Map(prev.map((c) => [c.id, c]))
+                for (const c of merged.conflicts) byId.set(c.id, c)
+                return [...byId.values()]
+              })
+            }
+            saveSyncBase(merged.basePayload)
+          }
+        } catch {
+          /* push local anyway if pull fails */
+        }
+        const envelope = await pushHousehold(working, person)
+        saveSyncBase(toPayloadFromState(working))
+        setLastSyncedAt(envelope.updatedAt)
+        setSyncStatus('ok')
+        return envelope
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Sync failed'
+        setSyncError(msg)
+        setSyncStatus(navigator.onLine === false ? 'offline' : 'error')
+        throw err
+      } finally {
+        pushing.current = false
+      }
+    },
+    [],
+  )
+
+  const choosePerson = useCallback(
+    async (person: PersonId) => {
+      const next: Session = { person }
       saveSession(next)
       setSession(next)
+      const exists = await householdExists()
+      if (exists) {
+        await pullNow('boot')
+      } else {
+        await pushNow(person, stateRef.current)
+      }
       setState((prev) => ({
         ...prev,
-        lastEditedBy: input.person,
-        lastEditedAt: new Date().toISOString(),
+        lastEditedBy: person,
+        lastEditedAt: nowIso(),
       }))
     },
     [pullNow, pushNow],
   )
 
   const setPerson = useCallback((person: PersonId) => {
-    setSession((prev) => {
-      if (!prev) return prev
-      const next = { ...prev, person }
-      saveSession(next)
-      return next
-    })
+    const next = { person }
+    saveSession(next)
+    setSession(next)
   }, [])
 
-  const leaveHousehold = useCallback(() => {
+  const clearPerson = useCallback(() => {
     clearSession()
     setSession(null)
-    setSyncStatus('idle')
-    setLastSyncedAt(null)
   }, [])
 
-  // Initial pull + polling while signed into a household
+  const dismissConflicts = useCallback(() => setConflicts([]), [])
+
+  const takeRemoteConflict = useCallback((conflict: SyncConflict) => {
+    setState((prev) => {
+      const next = { ...prev }
+      const apply = <T extends { id: string }>(list: T[], patch: (item: T) => T): T[] =>
+        list.map((item) => (item.id === conflict.itemId ? patch(item) : item))
+
+      switch (conflict.collection) {
+        case 'inventory':
+          next.inventory = apply(prev.inventory, (item) => ({
+            ...item,
+            [conflict.field]: conflict.remoteValue,
+            updatedBy: conflict.remoteBy,
+            updatedAt: nowIso(),
+          })) as InventoryItem[]
+          break
+        case 'leftovers':
+          next.leftovers = apply(prev.leftovers, (item) => ({
+            ...item,
+            [conflict.field]: conflict.remoteValue,
+            updatedBy: conflict.remoteBy,
+            updatedAt: nowIso(),
+          })) as LeftoverLog[]
+          break
+        case 'weekPlan':
+          next.weekPlan = apply(prev.weekPlan, (item) => ({
+            ...item,
+            [conflict.field]:
+              conflict.field === 'usesItemIds' || conflict.field === 'needsShopping' || conflict.field === 'steps'
+                ? JSON.parse(conflict.remoteValue || '[]')
+                : conflict.remoteValue,
+            updatedBy: conflict.remoteBy,
+            updatedAt: nowIso(),
+          })) as PlannedMeal[]
+          break
+        case 'staples':
+          next.staples = apply(prev.staples, (item) => ({
+            ...item,
+            [conflict.field]: conflict.remoteValue,
+            updatedBy: conflict.remoteBy,
+            updatedAt: nowIso(),
+          })) as Staple[]
+          break
+        case 'equipment':
+          next.equipment = apply(prev.equipment, (item) => ({
+            ...item,
+            [conflict.field]: conflict.remoteValue,
+            updatedBy: conflict.remoteBy,
+            updatedAt: nowIso(),
+          })) as EquipmentItem[]
+          break
+        case 'weekStart':
+          next.weekStart = conflict.remoteValue
+          break
+        case 'preferences': {
+          if (conflict.itemId === 'annie' || conflict.itemId === 'drew') {
+            next.preferences = {
+              ...prev.preferences,
+              [conflict.itemId]: {
+                ...prev.preferences[conflict.itemId as 'annie' | 'drew'],
+                [conflict.field]: conflict.remoteValue,
+              },
+            }
+          } else {
+            next.preferences = {
+              ...prev.preferences,
+              [conflict.field]: conflict.remoteValue,
+            }
+          }
+          break
+        }
+        default:
+          break
+      }
+      next.lastEditedBy = sessionRef.current?.person
+      next.lastEditedAt = nowIso()
+      return next
+    })
+    setConflicts((prev) => prev.filter((c) => c.id !== conflict.id))
+  }, [])
+
   useEffect(() => {
-    if (!ready || !session) return
+    if (!ready) return
     let cancelled = false
+
     ;(async () => {
       try {
-        await pullNow(session.householdCode, 'boot')
+        if (!bootDone.current) {
+          bootDone.current = true
+          await pullNow(sessionRef.current ? 'boot' : 'ensure')
+        }
       } catch {
-        /* keep local; status already set */
+        /* keep local */
       }
     })()
 
+    if (!session) return
+
     const poll = window.setInterval(() => {
       if (cancelled || document.visibilityState === 'hidden') return
-      pullNow(session.householdCode, 'poll').catch(() => undefined)
+      pullNow('poll').catch(() => undefined)
     }, 20_000)
 
     const onFocus = () => {
-      pullNow(session.householdCode, 'focus').catch(() => undefined)
+      pullNow('focus').catch(() => undefined)
     }
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onFocus)
@@ -168,9 +305,8 @@ export function useHousehold() {
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
     }
-  }, [ready, session?.householdCode, pullNow])
+  }, [ready, session, pullNow])
 
-  // Debounced push after local edits
   useEffect(() => {
     if (!ready || !session) return
     if (skipNextPush.current) {
@@ -181,7 +317,7 @@ export function useHousehold() {
     pushTimer.current = window.setTimeout(() => {
       const s = sessionRef.current
       if (!s) return
-      pushNow(s.householdCode, s.person).catch(() => undefined)
+      pushNow(s.person).catch(() => undefined)
     }, 900)
     return () => {
       if (pushTimer.current) window.clearTimeout(pushTimer.current)
@@ -196,15 +332,21 @@ export function useHousehold() {
       return {
         ...next,
         lastEditedBy: person,
-        lastEditedAt: new Date().toISOString(),
+        lastEditedAt: nowIso(),
       }
     })
   }
 
+  function stamp<T extends object>(item: T): T & { updatedBy?: PersonId; updatedAt?: string } {
+    const person = sessionRef.current?.person
+    if (!person) return item
+    return { ...item, updatedBy: person, updatedAt: nowIso() }
+  }
+
   function addItem(item: Omit<InventoryItem, 'id' | 'addedAt'> & { id?: string }) {
-    const next: InventoryItem = {
+    const next = stamp({
       id: item.id ?? uid('item'),
-      addedAt: new Date().toISOString().slice(0, 10),
+      addedAt: nowIso().slice(0, 10),
       name: item.name,
       location: item.location,
       quantity: item.quantity,
@@ -213,31 +355,33 @@ export function useHousehold() {
       isLeftover: item.isLeftover,
       leftoverFromMeal: item.leftoverFromMeal,
       leftoverFromDay: item.leftoverFromDay,
-    }
+    })
     update((prev) => ({ ...prev, inventory: [next, ...prev.inventory] }))
     return next
   }
 
   function addItems(items: Array<Omit<InventoryItem, 'id' | 'addedAt'> & { id?: string }>) {
-    const stamped = items.map((item) => ({
-      id: item.id ?? uid('item'),
-      addedAt: new Date().toISOString().slice(0, 10),
-      name: item.name,
-      location: item.location,
-      quantity: item.quantity,
-      urgency: item.urgency,
-      notes: item.notes,
-      isLeftover: item.isLeftover,
-      leftoverFromMeal: item.leftoverFromMeal,
-      leftoverFromDay: item.leftoverFromDay,
-    }))
+    const stamped = items.map((item) =>
+      stamp({
+        id: item.id ?? uid('item'),
+        addedAt: nowIso().slice(0, 10),
+        name: item.name,
+        location: item.location,
+        quantity: item.quantity,
+        urgency: item.urgency,
+        notes: item.notes,
+        isLeftover: item.isLeftover,
+        leftoverFromMeal: item.leftoverFromMeal,
+        leftoverFromDay: item.leftoverFromDay,
+      }),
+    )
     update((prev) => ({ ...prev, inventory: [...stamped, ...prev.inventory] }))
   }
 
   function editItem(id: string, patch: Partial<InventoryItem>) {
     update((prev) => ({
       ...prev,
-      inventory: prev.inventory.map((i) => (i.id === id ? { ...i, ...patch } : i)),
+      inventory: prev.inventory.map((i) => (i.id === id ? stamp({ ...i, ...patch }) : i)),
     }))
   }
 
@@ -254,7 +398,7 @@ export function useHousehold() {
   }
 
   function addStaple(staple: Omit<Staple, 'id'> & { id?: string }) {
-    const next: Staple = { id: staple.id ?? uid('staple'), ...staple }
+    const next = stamp({ id: staple.id ?? uid('staple'), ...staple })
     update((prev) => ({ ...prev, staples: [...prev.staples, next] }))
   }
 
@@ -266,7 +410,7 @@ export function useHousehold() {
   }
 
   function addEquipment(item: Omit<EquipmentItem, 'id'> & { id?: string }) {
-    const next: EquipmentItem = { id: item.id ?? uid('equip'), name: item.name, notes: item.notes }
+    const next = stamp({ id: item.id ?? uid('equip'), name: item.name, notes: item.notes })
     update((prev) => ({ ...prev, equipment: [...prev.equipment, next] }))
   }
 
@@ -278,9 +422,10 @@ export function useHousehold() {
   }
 
   function addRecipe(recipe: Recipe) {
+    const stamped = stamp(recipe)
     update((prev) => ({
       ...prev,
-      recipes: [recipe, ...prev.recipes.filter((r) => r.key !== recipe.key && r.id !== recipe.id)],
+      recipes: [stamped, ...prev.recipes.filter((r) => r.key !== recipe.key && r.id !== recipe.id)],
     }))
   }
 
@@ -302,19 +447,19 @@ export function useHousehold() {
     notes?: string
     suggestedFor?: MealType | 'either'
   }) {
-    const inventoryItem: InventoryItem = {
+    const inventoryItem = stamp({
       id: uid('leftover'),
       name: input.name.startsWith('Leftover') ? input.name : `Leftover ${input.name}`,
-      location: 'fridge',
+      location: 'fridge' as const,
       quantity: input.quantity ?? 'leftovers',
-      urgency: 'use-soon',
+      urgency: 'use-soon' as const,
       notes: input.notes,
-      addedAt: new Date().toISOString().slice(0, 10),
+      addedAt: nowIso().slice(0, 10),
       isLeftover: true,
       leftoverFromMeal: input.fromMealTitle,
       leftoverFromDay: input.fromDay,
-    }
-    const log: LeftoverLog = {
+    })
+    const log = stamp({
       id: uid('lo'),
       name: input.name,
       fromMealTitle: input.fromMealTitle,
@@ -324,7 +469,7 @@ export function useHousehold() {
       inventoryItemId: inventoryItem.id,
       createdAt: inventoryItem.addedAt,
       suggestedFor: input.suggestedFor ?? 'either',
-    }
+    })
     update((prev) => ({
       ...prev,
       inventory: [inventoryItem, ...prev.inventory],
@@ -348,10 +493,12 @@ export function useHousehold() {
 
   function setMeal(meal: PlannedMeal) {
     const person = sessionRef.current?.person
-    const normalized = normalizeMeal({
-      ...meal,
-      assignedBy: meal.assignedBy ?? person,
-    })
+    const normalized = stamp(
+      normalizeMeal({
+        ...meal,
+        assignedBy: meal.assignedBy ?? person,
+      }),
+    )
     update((prev) => {
       const others = prev.weekPlan.filter((m) => m.id !== normalized.id)
       const filtered = others.filter(
@@ -399,16 +546,15 @@ export function useHousehold() {
     const s = sessionRef.current
     if (s) {
       window.setTimeout(() => {
-        pushNow(s.householdCode, s.person, fresh).catch(() => undefined)
+        pushNow(s.person, fresh).catch(() => undefined)
       }, 0)
     }
   }
 
   function syncNow() {
     const s = sessionRef.current
-    if (!s) return
-    pullNow(s.householdCode, 'manual')
-      .then(() => pushNow(s.householdCode, s.person))
+    pullNow('manual')
+      .then(() => (s ? pushNow(s.person) : undefined))
       .catch(() => undefined)
   }
 
@@ -419,9 +565,12 @@ export function useHousehold() {
     syncStatus,
     syncError,
     lastSyncedAt,
-    joinHousehold,
+    conflicts,
+    dismissConflicts,
+    takeRemoteConflict,
+    choosePerson,
     setPerson,
-    leaveHousehold,
+    clearPerson,
     syncNow,
     addItem,
     addItems,

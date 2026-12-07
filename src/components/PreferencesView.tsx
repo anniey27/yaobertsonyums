@@ -7,13 +7,12 @@ type Props = {
   staples: Staple[]
   equipment: EquipmentItem[]
   person: PersonId
-  householdCode: string
   syncStatus: SyncStatus
   syncError: string | null
   lastSyncedAt: string | null
   onSetPerson: (p: PersonId) => void
   onSyncNow: () => void
-  onLeaveHousehold: () => void
+  onClearPerson: () => void
   onSavePreferences: (p: PreferenceProfile) => void
   onAddStaple: (s: Omit<Staple, 'id'>) => void
   onRemoveStaple: (id: string) => void
@@ -37,13 +36,12 @@ export function PreferencesView({
   staples,
   equipment,
   person,
-  householdCode,
   syncStatus,
   syncError,
   lastSyncedAt,
   onSetPerson,
   onSyncNow,
-  onLeaveHousehold,
+  onClearPerson,
   onSavePreferences,
   onAddStaple,
   onRemoveStaple,
@@ -99,10 +97,10 @@ export function PreferencesView({
       </div>
 
       <div className="prefs-block sync-block">
-        <h3>Household sync</h3>
+        <h3>Shared kitchen</h3>
         <p className="stat-line">
-          Both phones share inventory, plan, favorites, and leftovers when they use the same code.
-          This phone is signed in as <strong>{person === 'annie' ? 'Annie' : 'Drew'}</strong>.
+          Annie & Drew always share one notebook on this site — inventory, plan, favorites, leftovers.
+          This phone is <strong>{person === 'annie' ? 'Annie' : 'Drew'}</strong> (for who-did-it).
         </p>
         <div className="person-picker compact" role="group" aria-label="Who is using this phone">
           <button
@@ -120,9 +118,6 @@ export function PreferencesView({
             Drew
           </button>
         </div>
-        <p className="household-code-line">
-          Shared code: <code className="household-code">{householdCode}</code>
-        </p>
         <p className="stat-line">
           Sync:{' '}
           {syncStatus === 'syncing'
@@ -145,16 +140,12 @@ export function PreferencesView({
             type="button"
             className="btn"
             onClick={() => {
-              if (
-                window.confirm(
-                  'Leave this household on this phone? Data stays in the cloud for the other phone.',
-                )
-              ) {
-                onLeaveHousehold()
+              if (window.confirm('Switch who this phone is? You’ll pick Annie or Drew again.')) {
+                onClearPerson()
               }
             }}
           >
-            Leave household
+            Change phone user
           </button>
         </div>
       </div>

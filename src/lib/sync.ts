@@ -1,6 +1,6 @@
-import { SEED_RECIPES } from '../data/recipes'
 import type { AppState, PersonId, Recipe } from '../types'
-import { SYNC_BASE, SYNC_KEY } from './syncConfig'
+import { toPayloadFromState } from './merge'
+import { SYNC_BASE, SYNC_KEY, YUMS_HOUSEHOLD_ID } from './syncConfig'
 
 export type SyncEnvelope = {
   v: 1
@@ -28,6 +28,9 @@ export type SyncPayload = {
   lastEditedAt?: string
 }
 
+/** Fixed cloud path for Annie & Drew’s one shared kitchen. */
+export const HOUSEHOLD_PATH = `households/${YUMS_HOUSEHOLD_ID}`
+
 function bytesToB64(bytes: Uint8Array): string {
   let s = ''
   bytes.forEach((b) => {
@@ -43,16 +46,10 @@ function b64ToBytes(b64: string): Uint8Array {
   return out
 }
 
-async function sha256Hex(text: string): Promise<string> {
-  const data = new TextEncoder().encode(text)
-  const digest = await crypto.subtle.digest('SHA-256', data)
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
-}
-
-async function deriveKey(householdCode: string): Promise<CryptoKey> {
+async function deriveKey(): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey(
     'raw',
-    new TextEncoder().encode(`yums-household:${householdCode.trim().toUpperCase()}`),
+    new TextEncoder().encode(`yums-household:${YUMS_HOUSEHOLD_ID}`),
     'PBKDF2',
     false,
     ['deriveKey'],
@@ -71,63 +68,18 @@ async function deriveKey(householdCode: string): Promise<CryptoKey> {
   )
 }
 
-export async function householdPath(householdCode: string): Promise<string> {
-  const hash = await sha256Hex(`yums:${householdCode.trim().toUpperCase()}`)
-  return `households/${hash.slice(0, 24)}`
-}
-
 export function toSyncPayload(state: AppState): SyncPayload {
-  const customRecipes = state.recipes.filter((r) => r.source && r.source !== 'seed')
-  return {
-    inventory: state.inventory,
-    preferences: state.preferences,
-    staples: state.staples,
-    equipment: state.equipment,
-    customRecipes,
-    favorites: state.favorites,
-    leftovers: state.leftovers,
-    weekPlan: state.weekPlan,
-    weekStart: state.weekStart,
-    seedVersion: state.seedVersion,
-    lastEditedBy: state.lastEditedBy,
-    lastEditedAt: state.lastEditedAt,
-  }
+  return toPayloadFromState(state)
 }
 
-export function mergeSyncPayload(local: AppState, payload: SyncPayload): AppState {
-  const byKey = new Map(SEED_RECIPES.map((r) => [r.key, structuredClone(r)]))
-  for (const r of payload.customRecipes ?? []) {
-    byKey.set(r.key || r.id, r)
-  }
-  // Keep any local-only custom recipes that somehow weren't on the remote yet
-  for (const r of local.recipes) {
-    if (r.source && r.source !== 'seed' && !byKey.has(r.key) && !byKey.has(r.id)) {
-      byKey.set(r.key || r.id, r)
-    }
-  }
-  return {
-    ...local,
-    inventory: payload.inventory ?? local.inventory,
-    preferences: payload.preferences ?? local.preferences,
-    staples: payload.staples ?? local.staples,
-    equipment: payload.equipment ?? local.equipment,
-    recipes: [...byKey.values()],
-    favorites: payload.favorites ?? local.favorites,
-    leftovers: payload.leftovers ?? local.leftovers,
-    weekPlan: payload.weekPlan ?? local.weekPlan,
-    weekStart: payload.weekStart || local.weekStart,
-    seedVersion: payload.seedVersion ?? local.seedVersion,
-    lastEditedBy: payload.lastEditedBy ?? local.lastEditedBy,
-    lastEditedAt: payload.lastEditedAt ?? local.lastEditedAt,
-  }
-}
+export { mergeHousehold, stateFromPayload } from './merge'
+export type { SyncConflict, MergeResult } from './merge'
 
 export async function encryptPayload(
-  householdCode: string,
   payload: SyncPayload,
   updatedBy: PersonId,
 ): Promise<SyncEnvelope> {
-  const key = await deriveKey(householdCode)
+  const key = await deriveKey()
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const plain = new TextEncoder().encode(JSON.stringify(payload))
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain))
@@ -140,11 +92,8 @@ export async function encryptPayload(
   }
 }
 
-export async function decryptEnvelope(
-  householdCode: string,
-  envelope: SyncEnvelope,
-): Promise<SyncPayload> {
-  const key = await deriveKey(householdCode)
+export async function decryptEnvelope(envelope: SyncEnvelope): Promise<SyncPayload> {
+  const key = await deriveKey()
   const iv = Uint8Array.from(b64ToBytes(envelope.iv))
   const ct = Uint8Array.from(b64ToBytes(envelope.ct))
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct)
@@ -162,32 +111,24 @@ async function mantleFetch(path: string, init?: RequestInit): Promise<Response> 
   })
 }
 
-export async function pullHousehold(
-  householdCode: string,
-): Promise<{ envelope: SyncEnvelope; payload: SyncPayload } | null> {
-  const path = await householdPath(householdCode)
-  const res = await mantleFetch(path)
+export async function pullHousehold(): Promise<{ envelope: SyncEnvelope; payload: SyncPayload } | null> {
+  const res = await mantleFetch(HOUSEHOLD_PATH)
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`Sync pull failed (${res.status})`)
   const envelope = (await res.json()) as SyncEnvelope
   if (!envelope?.ct || !envelope?.iv) return null
-  const payload = await decryptEnvelope(householdCode, envelope)
+  const payload = await decryptEnvelope(envelope)
   return { envelope, payload }
 }
 
-export async function pushHousehold(
-  householdCode: string,
-  state: AppState,
-  updatedBy: PersonId,
-): Promise<SyncEnvelope> {
+export async function pushHousehold(state: AppState, updatedBy: PersonId): Promise<SyncEnvelope> {
   const payload = toSyncPayload({
     ...state,
     lastEditedBy: updatedBy,
     lastEditedAt: new Date().toISOString(),
   })
-  const envelope = await encryptPayload(householdCode, payload, updatedBy)
-  const path = await householdPath(householdCode)
-  const res = await mantleFetch(path, {
+  const envelope = await encryptPayload(payload, updatedBy)
+  const res = await mantleFetch(HOUSEHOLD_PATH, {
     method: 'POST',
     body: JSON.stringify(envelope),
   })
@@ -198,8 +139,7 @@ export async function pushHousehold(
   return envelope
 }
 
-export async function householdExists(householdCode: string): Promise<boolean> {
-  const path = await householdPath(householdCode)
-  const res = await mantleFetch(path)
+export async function householdExists(): Promise<boolean> {
+  const res = await mantleFetch(HOUSEHOLD_PATH)
   return res.ok
 }

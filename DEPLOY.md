@@ -9,7 +9,7 @@
 
 GitHub Pages is powered by `.github/workflows/pages.yml` (`VITE_BASE=/yaobertsonyums/`). Push to `main` redeploys.
 
-Household sync uses MantleDB (`yaobertsonyums` namespace); phones share a household code. Data is AES-encrypted with that code before upload.
+Household sync uses MantleDB (`yaobertsonyums` namespace) with a hardcoded kitchen id (`yums-annie-drew-kitchen`). No household codes — everyone on the live site shares that notebook. Payload is AES-encrypted before upload.
 
 ## Remotes on the Cloud Agent
 

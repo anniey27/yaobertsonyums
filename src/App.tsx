@@ -5,6 +5,7 @@ import { InventoryView } from './components/InventoryView'
 import { PlanView } from './components/PlanView'
 import { PreferencesView } from './components/PreferencesView'
 import { RecipeView } from './components/RecipeView'
+import { SyncConflictBanner } from './components/SyncConflictBanner'
 import { YaobertChat } from './components/YaobertChat'
 import { useHousehold } from './hooks/useHousehold'
 import { allRecipes } from './lib/meals'
@@ -138,7 +139,7 @@ export default function App() {
   }
 
   if (!household.session) {
-    return <HouseholdGate onJoin={household.joinHousehold} />
+    return <HouseholdGate onChoosePerson={household.choosePerson} />
   }
 
   const personLabel = household.session.person === 'annie' ? 'Annie' : 'Drew'
@@ -218,6 +219,12 @@ export default function App() {
       </nav>
 
       <main className="app-main">
+        <SyncConflictBanner
+          conflicts={household.conflicts}
+          person={household.session.person}
+          onDismiss={household.dismissConflicts}
+          onTakeRemote={household.takeRemoteConflict}
+        />
         {tab === 'inventory' && (
           <InventoryView
             items={state.inventory}
@@ -265,13 +272,12 @@ export default function App() {
             staples={state.staples}
             equipment={state.equipment}
             person={household.session.person}
-            householdCode={household.session.householdCode}
             syncStatus={household.syncStatus}
             syncError={household.syncError}
             lastSyncedAt={household.lastSyncedAt}
             onSetPerson={household.setPerson}
             onSyncNow={household.syncNow}
-            onLeaveHousehold={household.leaveHousehold}
+            onClearPerson={household.clearPerson}
             onSavePreferences={household.setPreferences}
             onAddStaple={household.addStaple}
             onRemoveStaple={household.removeStaple}

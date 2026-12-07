@@ -1,3 +1,5 @@
+export type PersonId = 'annie' | 'drew'
+
 export type Location = 'fridge' | 'freezer' | 'pantry'
 
 export type Urgency = 'use-soon' | 'this-week' | 'fine' | 'staple'
@@ -14,6 +16,8 @@ export type InventoryItem = {
   isLeftover?: boolean
   leftoverFromMeal?: string
   leftoverFromDay?: string
+  updatedBy?: PersonId
+  updatedAt?: string
 }
 
 export type PersonPrefs = {
@@ -47,15 +51,17 @@ export type Staple = {
   name: string
   category: StapleCategory
   notes?: string
+  updatedBy?: PersonId
+  updatedAt?: string
 }
 
 export type EquipmentItem = {
   id: string
   name: string
   notes?: string
+  updatedBy?: PersonId
+  updatedAt?: string
 }
-
-export type PersonId = 'annie' | 'drew'
 
 export type MealType = 'dinner' | 'lunch'
 export type MealFor = 'both' | 'annie' | 'drew'
@@ -117,6 +123,8 @@ export type Recipe = {
   forWhom?: MealFor
   source?: string
   createdAt?: string
+  updatedBy?: PersonId
+  updatedAt?: string
 }
 
 export type PlannedMeal = {
@@ -136,6 +144,8 @@ export type PlannedMeal = {
   steps?: string[]
   /** Who assigned / last edited this slot */
   assignedBy?: PersonId
+  updatedBy?: PersonId
+  updatedAt?: string
 }
 
 export type LeftoverLog = {
@@ -148,6 +158,8 @@ export type LeftoverLog = {
   inventoryItemId?: string
   createdAt: string
   suggestedFor?: MealType | 'either'
+  updatedBy?: PersonId
+  updatedAt?: string
 }
 
 export type AppState = {
