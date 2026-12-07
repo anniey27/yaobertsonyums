@@ -242,8 +242,8 @@ export function PlanView({
         <div>
           <h2>Cook from what you have</h2>
           <p>
-            Browse meal options, tap Cook for the full recipe, then Assign a day. Add more ideas
-            anytime; Decline removes one you don’t want. Your week lives on Calendar.
+            Browse meal options, Assign a day when you’re ready, or open Steps for the full recipe.
+            Add more anytime; Decline removes one you don’t want. Your week lives on Calendar.
           </p>
         </div>
       </div>
@@ -395,8 +395,11 @@ export function PlanView({
                 </div>
 
                 <div className="option-actions">
+                  <button type="button" className="btn btn-primary" onClick={() => openAssign(opt)}>
+                    Assign
+                  </button>
                   <a
-                    className="btn btn-primary"
+                    className="btn"
                     href={recipeHref(opt.id)}
                     onClick={(e) => {
                       if (onOpenRecipe) {
@@ -405,11 +408,8 @@ export function PlanView({
                       }
                     }}
                   >
-                    Cook
+                    Steps
                   </a>
-                  <button type="button" className="btn" onClick={() => openAssign(opt)}>
-                    Assign
-                  </button>
                 </div>
               </article>
             )

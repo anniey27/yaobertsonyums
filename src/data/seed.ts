@@ -359,6 +359,7 @@ export const SEED_STAPLES: Staple[] = [
   staple('s-fish', 'Fish sauce', 'sauce'),
   staple('s-honey', 'Honey', 'sweetener'),
   staple('s-brown-sugar', 'Brown sugar', 'sweetener'),
+  staple('s-olive-oil', 'Olive oil', 'oil', 'Everyday cooking oil'),
   staple('s-sesame-oil', 'Sesame oil', 'oil'),
   staple('s-shaoxing', 'Shaoxing wine', 'sauce'),
   staple('s-dark-soy', 'Dark soy sauce', 'sauce'),
@@ -445,7 +446,7 @@ export const SEED_PREFERENCES: PreferenceProfile = {
 }
 
 /** Bump when seed inventory / prefs / staples / equipment / recipes change meaningfully. */
-export const SEED_VERSION = 4
+export const SEED_VERSION = 5
 
 const SEED_LEFTOVERS: LeftoverLog[] = [
   {

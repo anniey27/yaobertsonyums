@@ -317,7 +317,7 @@ export function improviseMealBatch(
         {
           instruction: protein
             ? `Heat the skillet over medium-high. Cook ${protein.name} until browned and hot through.`
-            : `Warm a little oil in the skillet; add ${veg?.name ?? 'veg'}.`,
+            : `Warm a little olive oil in the skillet; add ${veg?.name ?? 'veg'}.`,
           minutes: 7,
           doneness: protein
             ? 'Browned edges; cooked through (165°F for poultry).'

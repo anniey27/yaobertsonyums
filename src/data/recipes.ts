@@ -48,7 +48,7 @@ export const SEED_RECIPES: Recipe[] = [
       { name: 'Garlic', amount: '2 cloves, minced', optional: true },
       { name: 'Soy sauce', amount: '1–1½ tbsp' },
       { name: 'Shaoxing wine', amount: '1 tbsp splash', optional: true },
-      { name: 'Neutral oil', amount: '1 tsp if pan is dry', optional: true },
+      { name: 'Olive oil', amount: '1 tsp if pan is dry', optional: true },
       { name: 'Chili oil (Drew only)', amount: 'to taste on the side', optional: true },
     ],
     ingredientGroups: [
@@ -67,7 +67,7 @@ export const SEED_RECIPES: Recipe[] = [
           { name: 'Soy sauce', amount: '1–1½ tbsp' },
           { name: 'Shaoxing wine', amount: '1 tbsp', optional: true },
           { name: 'Garlic', amount: '2 cloves', optional: true },
-          { name: 'Neutral oil', amount: '1 tsp if pan is dry', optional: true },
+          { name: 'Olive oil', amount: '1 tsp if pan is dry', optional: true },
           { name: 'Chili oil', amount: 'side dish for Drew', optional: true },
         ],
       },
@@ -81,7 +81,7 @@ export const SEED_RECIPES: Recipe[] = [
         minutes: 3,
         why: 'Dry meat browns; wet meat steams.',
       }),
-      step('Heat the skillet over medium-high until a drop of water skitters. Add pork in a single layer (oil only if the pan looks dry).', {
+      step('Heat the skillet over medium-high until a drop of water skitters. Add pork in a single layer (a little olive oil only if the pan looks dry).', {
         minutes: 1,
       }),
       step('Sear without moving much until the underside is deep golden and edges look lacquered, then flip and crisp the other side.', {
@@ -133,7 +133,7 @@ export const SEED_RECIPES: Recipe[] = [
       { name: 'Bell peppers', amount: '2, sliced', inventoryId: 'bell-peppers' },
       { name: 'Mashed potatoes', amount: 'leftover portion for 2', inventoryId: 'mashed-potatoes' },
       { name: 'Onion', amount: '½, sliced', inventoryId: 'onions' },
-      { name: 'Butter or oil', amount: '1 tsp', optional: true },
+      { name: 'Butter or olive oil', amount: '1 tsp', optional: true },
       { name: 'Black pepper', amount: 'to taste', optional: true },
     ],
     steps: [
@@ -375,7 +375,7 @@ export const SEED_RECIPES: Recipe[] = [
         minutes: 3,
         why: 'Dry tofu sears; wet tofu steams and sticks.',
       }),
-      step('Sear tofu in a lightly oiled pan over medium-high until at least two sides are golden.', {
+      step('Sear tofu in a lightly olive-oiled pan over medium-high until at least two sides are golden.', {
         minutes: 6,
         doneness: 'Golden crust, still soft inside.',
       }),
@@ -417,7 +417,8 @@ export const SEED_RECIPES: Recipe[] = [
       { name: 'Rosatella', amount: '½ cup to mellow', inventoryId: 'rosatella', optional: true },
       { name: 'Romaine', amount: '½ heart', inventoryId: 'romaine' },
       { name: 'Croutons', amount: 'handful', inventoryId: 'croutons', optional: true },
-      { name: 'Olive oil + salt for salad', amount: 'to taste', optional: true },
+      { name: 'Olive oil', amount: 'drizzle for salad', optional: true },
+      { name: 'Salt for salad', amount: 'to taste', optional: true },
     ],
     steps: [
       step('Boil salted water; cook macaroni to al dente.', {
@@ -502,7 +503,7 @@ export const SEED_RECIPES: Recipe[] = [
       { name: 'Rice', amount: '1 cup dry', inventoryId: 'rice' },
       { name: 'Romaine', amount: '½ heart', inventoryId: 'romaine' },
       { name: 'Croutons', amount: 'handful', inventoryId: 'croutons', optional: true },
-      { name: 'Salt, pepper, oil', amount: 'to season' },
+      { name: 'Salt, pepper, olive oil', amount: 'to season' },
       { name: 'Lemon', amount: 'wedges', optional: true },
     ],
     steps: [
@@ -511,7 +512,7 @@ export const SEED_RECIPES: Recipe[] = [
         tip: 'Pat very dry before cooking so you get a sear.',
       }),
       step('Start rice.', { minutes: 1 }),
-      step('Season salmon with salt and pepper. Pan-sear skin-side down in a film of oil over medium, or roast at 400°F.', {
+      step('Season salmon with salt and pepper. Pan-sear skin-side down in a film of olive oil over medium, or roast at 400°F.', {
         minutes: 12,
         doneness: 'Flesh flakes easily and is just opaque in the center (or ~125–130°F for medium). Do not cook to dry chalk.',
         why: 'Salmon keeps cooking off-heat — pull a little early.',
@@ -586,14 +587,14 @@ export const SEED_RECIPES: Recipe[] = [
       { name: 'Macaroni', amount: '8 oz', inventoryId: 'macaroni' },
       { name: 'Alfredo', amount: '1–1½ cups', inventoryId: 'alfredo' },
       { name: 'Broccoli', amount: 'florets in the pasta water', inventoryId: 'broccoli', optional: true },
-      { name: 'Salt, pepper, oil', amount: 'to cook chicken' },
+      { name: 'Salt, pepper, olive oil', amount: 'to cook chicken' },
     ],
     steps: [
       step('Thaw chicken fully if frozen. Slice into cutlets or strips; season with salt and pepper.', {
         minutes: 5,
         tip: 'Even thickness = even cooking.',
       }),
-      step('Pan-cook chicken in a little oil over medium until cooked through.', {
+      step('Pan-cook chicken in a little olive oil over medium until cooked through.', {
         minutes: 10,
         doneness: '165°F / juices clear / no pink. Rest 3 minutes before slicing.',
       }),
@@ -709,14 +710,14 @@ export const SEED_RECIPES: Recipe[] = [
       { name: 'Steaks', amount: '2', inventoryId: 'steaks' },
       { name: 'Bell peppers', amount: '2, sliced', inventoryId: 'bell-peppers' },
       { name: 'Onion', amount: '1, sliced', inventoryId: 'onions' },
-      { name: 'Salt, pepper, oil', amount: 'to season' },
+      { name: 'Salt, pepper, olive oil', amount: 'to season' },
     ],
     steps: [
       step('Thaw steaks. Pat dry. Salt (and pepper) generously. Rest at room temp ~15–20 min while you prep veg if you have time.', {
         minutes: 5,
         why: 'Dry surface + salt early = better crust.',
       }),
-      step('Heat skillet until very hot. Oil lightly. Sear steaks; use the steak weight. Flip once.', {
+      step('Heat skillet until very hot. Film with olive oil. Sear steaks; use the steak weight. Flip once.', {
         minutes: 8,
         doneness: 'Pull ~5°F under target (e.g. 130°F for medium-rare) — carryover finishes it.',
         tip: 'If the smoke alarm is the third diner, lower heat slightly after the first sear.',
@@ -868,7 +869,7 @@ export const SEED_RECIPES: Recipe[] = [
       { name: 'Macaroni', amount: '8 oz', inventoryId: 'macaroni' },
       { name: 'Garlic marinara', amount: '2 cups', inventoryId: 'garlic-marinara' },
       { name: 'Onion', amount: '1, diced', inventoryId: 'onions' },
-      { name: 'Salt, pepper, oil', amount: 'as needed' },
+      { name: 'Salt, pepper, olive oil', amount: 'as needed' },
     ],
     steps: [
       step('Thaw ground beef if frozen. Dice onion. Start a pot of salted water for pasta.', { minutes: 4 }),
