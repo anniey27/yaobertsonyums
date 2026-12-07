@@ -21,7 +21,21 @@ type Props = {
 
 const URGENCIES: Urgency[] = ['use-soon', 'this-week', 'fine', 'staple']
 
-type GroupMode = 'location' | 'food'
+const URGENCY_LABEL: Record<Urgency, string> = {
+  'use-soon': 'Use soon',
+  'this-week': 'This week',
+  fine: 'Fine',
+  staple: 'Staple',
+}
+
+/** How the kitchen list is organized — one clear layer at a time. */
+type GroupLayer = 'place' | 'food' | 'urgency'
+
+const GROUP_LAYERS: { id: GroupLayer; label: string; hint: string }[] = [
+  { id: 'place', label: 'By place', hint: 'Fridge, freezer, pantry, need' },
+  { id: 'food', label: 'By food type', hint: 'Meats, grains, fruit, veggies…' },
+  { id: 'urgency', label: 'By urgency', hint: 'Use soon → staple' },
+]
 
 const emptyForm = {
   name: '',
@@ -38,11 +52,17 @@ const urgencyRank: Record<Urgency, number> = {
   staple: 3,
 }
 
+type InvGroup = {
+  key: string
+  label: string
+  items: InventoryItem[]
+}
+
 export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Props) {
+  const [groupLayer, setGroupLayer] = useState<GroupLayer>('place')
   const [locationFilter, setLocationFilter] = useState<Location | 'all'>('all')
   const [urgencyFilter, setUrgencyFilter] = useState<Urgency | 'all'>('all')
   const [foodFilter, setFoodFilter] = useState<FoodType | 'all'>('all')
-  const [groupMode, setGroupMode] = useState<GroupMode>('location')
   const [query, setQuery] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -68,12 +88,19 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
       })
   }, [items, locationFilter, urgencyFilter, foodFilter, query])
 
-  const groups = useMemo(() => {
-    if (groupMode === 'food') {
+  const groups = useMemo((): InvGroup[] => {
+    if (groupLayer === 'food') {
       return FOOD_TYPES.map((type) => ({
         key: type,
         label: FOOD_TYPE_LABEL[type],
         items: filtered.filter((i) => inferFoodType(i) === type),
+      })).filter((g) => g.items.length > 0)
+    }
+    if (groupLayer === 'urgency') {
+      return URGENCIES.map((u) => ({
+        key: u,
+        label: URGENCY_LABEL[u],
+        items: filtered.filter((i) => i.urgency === u),
       })).filter((g) => g.items.length > 0)
     }
     return LOCATIONS.map((loc) => ({
@@ -81,10 +108,19 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
       label: LOCATION_LABEL[loc],
       items: filtered.filter((i) => i.location === loc),
     })).filter((g) => g.items.length > 0)
-  }, [filtered, groupMode])
+  }, [filtered, groupLayer])
 
   const useSoonCount = items.filter((i) => i.urgency === 'use-soon').length
   const needCount = items.filter((i) => i.location === 'to-shop').length
+  const activeLayer = GROUP_LAYERS.find((l) => l.id === groupLayer)!
+
+  function switchLayer(next: GroupLayer) {
+    setGroupLayer(next)
+    // Reset within-layer filters when switching organization so the new layer reads cleanly
+    setLocationFilter('all')
+    setFoodFilter('all')
+    setUrgencyFilter('all')
+  }
 
   function openAdd(defaults?: Partial<typeof emptyForm>) {
     setEditingId(null)
@@ -133,13 +169,17 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
         <div className="inv-main">
           <div className="inv-name">{item.name}</div>
           <div className="inv-meta">
-            <span className={`badge badge-loc${isNeed ? ' badge-need' : ''}`}>
-              {LOCATION_LABEL[item.location]}
-            </span>
-            {groupMode === 'location' && (
+            {groupLayer !== 'place' && (
+              <span className={`badge badge-loc${isNeed ? ' badge-need' : ''}`}>
+                {LOCATION_LABEL[item.location]}
+              </span>
+            )}
+            {groupLayer !== 'food' && (
               <span className="badge badge-food">{FOOD_TYPE_LABEL[food]}</span>
             )}
-            {!isNeed && <span className={`badge badge-${item.urgency}`}>{item.urgency}</span>}
+            {groupLayer !== 'urgency' && !isNeed && (
+              <span className={`badge badge-${item.urgency}`}>{URGENCY_LABEL[item.urgency]}</span>
+            )}
             {isNeed && <span className="badge badge-need">Need</span>}
             {item.isLeftover ? <span className="badge badge-this-week">leftover</span> : null}
             {reserved.has(item.id) && (
@@ -214,53 +254,59 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
         </label>
       </div>
 
-      <div className="toolbar kitchen-toolbar">
-        <button
-          type="button"
-          className={`filter-chip ${groupMode === 'location' ? 'active' : ''}`}
-          onClick={() => setGroupMode('location')}
-        >
-          By place
-        </button>
-        <button
-          type="button"
-          className={`filter-chip ${groupMode === 'food' ? 'active' : ''}`}
-          onClick={() => setGroupMode('food')}
-        >
-          By food type
-        </button>
-        <span className="spacer" />
-        {groupMode === 'location'
-          ? (['all', ...LOCATIONS] as const).map((loc) => (
-              <button
-                key={loc}
-                type="button"
-                className={`filter-chip ${locationFilter === loc ? 'active' : ''}`}
-                onClick={() => setLocationFilter(loc)}
-              >
-                {loc === 'all' ? 'All places' : LOCATION_LABEL[loc]}
-              </button>
-            ))
-          : (['all', ...FOOD_TYPES] as const).map((type) => (
-              <button
-                key={type}
-                type="button"
-                className={`filter-chip ${foodFilter === type ? 'active' : ''}`}
-                onClick={() => setFoodFilter(type)}
-              >
-                {type === 'all' ? 'All types' : FOOD_TYPE_LABEL[type]}
-              </button>
-            ))}
-        {(['all', ...URGENCIES] as const).map((u) => (
-          <button
-            key={u}
-            type="button"
-            className={`filter-chip ${urgencyFilter === u ? 'active' : ''}`}
-            onClick={() => setUrgencyFilter(u)}
-          >
-            {u === 'all' ? 'Any urgency' : u}
-          </button>
-        ))}
+      <div className="kitchen-layers" role="group" aria-label="Group kitchen by">
+        <p className="kitchen-layers-label">Group</p>
+        <div className="kitchen-layer-switch">
+          {GROUP_LAYERS.map((layer) => (
+            <button
+              key={layer.id}
+              type="button"
+              className={`kitchen-layer-btn${groupLayer === layer.id ? ' active' : ''}`}
+              aria-pressed={groupLayer === layer.id}
+              onClick={() => switchLayer(layer.id)}
+            >
+              <span className="kitchen-layer-title">{layer.label}</span>
+              <span className="kitchen-layer-hint">{layer.hint}</span>
+            </button>
+          ))}
+        </div>
+        <p className="kitchen-layer-active-hint">{activeLayer.hint}</p>
+      </div>
+
+      <div className="toolbar kitchen-narrow-toolbar" aria-label={`Narrow ${activeLayer.label}`}>
+        {groupLayer === 'place' &&
+          (['all', ...LOCATIONS] as const).map((loc) => (
+            <button
+              key={loc}
+              type="button"
+              className={`filter-chip ${locationFilter === loc ? 'active' : ''}`}
+              onClick={() => setLocationFilter(loc)}
+            >
+              {loc === 'all' ? 'All places' : LOCATION_LABEL[loc]}
+            </button>
+          ))}
+        {groupLayer === 'food' &&
+          (['all', ...FOOD_TYPES] as const).map((type) => (
+            <button
+              key={type}
+              type="button"
+              className={`filter-chip ${foodFilter === type ? 'active' : ''}`}
+              onClick={() => setFoodFilter(type)}
+            >
+              {type === 'all' ? 'All types' : FOOD_TYPE_LABEL[type]}
+            </button>
+          ))}
+        {groupLayer === 'urgency' &&
+          (['all', ...URGENCIES] as const).map((u) => (
+            <button
+              key={u}
+              type="button"
+              className={`filter-chip ${urgencyFilter === u ? 'active' : ''}`}
+              onClick={() => setUrgencyFilter(u)}
+            >
+              {u === 'all' ? 'Any urgency' : URGENCY_LABEL[u]}
+            </button>
+          ))}
       </div>
 
       {showForm && (
@@ -306,7 +352,7 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
               >
                 {URGENCIES.map((u) => (
                   <option key={u} value={u}>
-                    {u}
+                    {URGENCY_LABEL[u]}
                   </option>
                 ))}
               </select>
@@ -339,13 +385,16 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
       )}
 
       <p className="stat-line">
-        Showing {filtered.length} of {items.length} items
+        {activeLayer.label} · showing {filtered.length} of {items.length}
       </p>
 
       <div className="inventory-list">
         {groups.map((group) => (
-          <div key={group.key} className="inv-group">
-            <h3 className="inv-group-title">{group.label}</h3>
+          <div key={group.key} className={`inv-group inv-group-${groupLayer}`}>
+            <div className="inv-group-head">
+              <h3 className="inv-group-title">{group.label}</h3>
+              <span className="inv-group-count">{group.items.length}</span>
+            </div>
             {group.items.map(renderRow)}
           </div>
         ))}
