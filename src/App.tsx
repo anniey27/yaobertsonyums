@@ -56,11 +56,13 @@ function TabIcon({ id }: { id: Tab }) {
         </svg>
       )
     case 'prefs':
+      // Couple / two people — Annie & Drew
       return (
         <svg {...common}>
-          <circle cx="9" cy="9" r="3" />
-          <circle cx="16" cy="14" r="2.5" />
-          <path d="M4 19c1.2-2.4 3-3.6 5-3.6s3.8 1.2 5 3.6" />
+          <circle cx="9" cy="7.5" r="2.6" />
+          <circle cx="15.5" cy="7.5" r="2.6" />
+          <path d="M3.8 19c.6-3.1 2.7-4.7 5.2-4.7 1.4 0 2.6.5 3.5 1.4" />
+          <path d="M12.5 15.7c.9-.9 2.1-1.4 3.5-1.4 2.5 0 4.6 1.6 5.2 4.7" />
         </svg>
       )
   }
