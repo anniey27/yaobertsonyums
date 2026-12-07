@@ -31,10 +31,10 @@ const URGENCY_LABEL: Record<Urgency, string> = {
 /** How the kitchen list is organized — one clear layer at a time. */
 type GroupLayer = 'place' | 'food' | 'urgency'
 
-const GROUP_LAYERS: { id: GroupLayer; label: string; hint: string }[] = [
-  { id: 'place', label: 'By place', hint: 'Fridge, freezer, pantry, need' },
-  { id: 'food', label: 'By food type', hint: 'Meats, grains, fruit, veggies…' },
-  { id: 'urgency', label: 'By urgency', hint: 'Use soon → staple' },
+const GROUP_LAYERS: { id: GroupLayer; label: string }[] = [
+  { id: 'place', label: 'By place' },
+  { id: 'food', label: 'By food type' },
+  { id: 'urgency', label: 'By urgency' },
 ]
 
 const emptyForm = {
@@ -266,11 +266,9 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
               onClick={() => switchLayer(layer.id)}
             >
               <span className="kitchen-layer-title">{layer.label}</span>
-              <span className="kitchen-layer-hint">{layer.hint}</span>
             </button>
           ))}
         </div>
-        <p className="kitchen-layer-active-hint">{activeLayer.hint}</p>
       </div>
 
       <div className="toolbar kitchen-narrow-toolbar" aria-label={`Narrow ${activeLayer.label}`}>
@@ -358,7 +356,7 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
               </select>
             </label>
             <label className="field" style={{ gridColumn: '1 / -1' }}>
-              Notes <span className="hint">(optional)</span>
+              Notes
               <input
                 value={form.notes}
                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
@@ -385,7 +383,7 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
       )}
 
       <p className="stat-line">
-        {activeLayer.label} · showing {filtered.length} of {items.length}
+        {filtered.length}/{items.length}
       </p>
 
       <div className="inventory-list">
@@ -399,7 +397,7 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
           </div>
         ))}
         {filtered.length === 0 && (
-          <p className="empty-day">No items match these filters.</p>
+          <p className="empty-day">No matches</p>
         )}
       </div>
     </section>

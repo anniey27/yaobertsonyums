@@ -8,7 +8,12 @@ import { RecipeView } from './components/RecipeView'
 import { SyncConflictBanner } from './components/SyncConflictBanner'
 import { YaobertChat } from './components/YaobertChat'
 import { useHousehold } from './hooks/useHousehold'
-import { allRecipes, recipeFromPlannedMeal } from './lib/meals'
+import {
+  allRecipes,
+  enrichCookRecipe,
+  isThinCookRecipe,
+  recipeFromPlannedMeal,
+} from './lib/meals'
 import { normalizeRecipe, parseRecipeHash, recipeHref } from './lib/recipeFormat'
 import type { PlannedMeal } from './types'
 
@@ -83,8 +88,17 @@ export default function App() {
 
   const activeRecipe = useMemo(() => {
     if (!recipeId) return null
+    const linkedMeal = state.weekPlan.find(
+      (m) =>
+        m.recipeId === recipeId ||
+        m.ideaKey === recipeId ||
+        m.id === recipeId ||
+        `meal-${m.id}` === recipeId,
+    )
     const fromLibrary = library.find((r) => r.id === recipeId || r.key === recipeId)
-    if (fromLibrary) return normalizeRecipe(fromLibrary)
+    if (fromLibrary) {
+      return normalizeRecipe(enrichCookRecipe(fromLibrary, linkedMeal, state.inventory))
+    }
     if (recipeId.startsWith('leftover-')) {
       const invId = recipeId.replace(/^leftover-/, '')
       const item = state.inventory.find((i) => i.id === invId)
@@ -93,25 +107,25 @@ export default function App() {
         id: recipeId,
         key: recipeId,
         title: `Reheat: ${item.name}`,
-        notes: item.notes || 'Logged leftover',
-        intro: `Reheat ${item.name} until hot throughout. Leftovers deserve a real plate.`,
+        notes: item.notes || '',
+        intro: `Reheat ${item.name} until hot through.`,
         servings: item.quantity || '1–2',
         equipment: [
-          { name: 'Microwave-safe dish or skillet', purpose: 'Even reheat' },
-          { name: 'Lid or plate cover', purpose: 'Trap steam' },
+          { name: 'Microwave dish or skillet', purpose: 'Reheat' },
+          { name: 'Lid', purpose: 'Trap steam' },
         ],
         ingredients: [{ name: item.name, amount: item.quantity || '1 portion', inventoryId: item.id }],
         steps: [
-          { instruction: 'Pull leftover from the fridge.', minutes: 1 },
+          { instruction: 'Pull from the fridge.', minutes: 1 },
           {
-            instruction: 'Add a splash of water if dry. Reheat covered until steaming hot, stirring once.',
+            instruction: 'Splash of water if dry. Reheat covered until steaming, stir once.',
             minutes: 4,
-            doneness: 'Hot all the way through (165°F if checking).',
+            doneness: 'Hot through (165°F if meat).',
           },
-          { instruction: 'Plate or pack for lunch. Heat on the side only if Drew wants it.', minutes: 1 },
+          { instruction: 'Plate. Heat on the side for Drew only if wanted.', minutes: 1 },
         ],
         serve: 'Hot plate or lunchbox.',
-        variations: ['Crisp in a skillet for better texture.'],
+        variations: ['Crisp in a skillet.'],
         minutes: 8,
         priority: 70,
         heat: 'none' as const,
@@ -119,19 +133,22 @@ export default function App() {
         source: 'leftover',
       })
     }
-    // Calendar / Manual dinner: fall back to the planned meal if the recipe row is missing
-    const fromPlan = state.weekPlan.find(
-      (m) =>
-        m.recipeId === recipeId ||
-        m.ideaKey === recipeId ||
-        m.id === recipeId ||
-        `meal-${m.id}` === recipeId,
-    )
-    if (fromPlan && fromPlan.slotKind === 'meal') {
-      return normalizeRecipe(recipeFromPlannedMeal(fromPlan))
+    if (linkedMeal && linkedMeal.slotKind === 'meal') {
+      return normalizeRecipe(recipeFromPlannedMeal(linkedMeal, state.inventory))
     }
     return null
   }, [recipeId, library, state.inventory, state.weekPlan])
+
+  // Persist rebuilt cook pages when Annie opens a thin/missing manual recipe
+  useEffect(() => {
+    if (!activeRecipe) return
+    if (activeRecipe.source !== 'manual' && activeRecipe.source !== 'planned') return
+    const existing = library.find((r) => r.id === activeRecipe.id || r.key === activeRecipe.key)
+    if (existing && !isThinCookRecipe(existing) && existing.ingredients?.length) return
+    household.addRecipe({ ...activeRecipe, source: 'manual' })
+    // Only re-run when the opened cook page identity changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRecipe?.id])
 
   useEffect(() => {
     const onHash = () => setRecipeId(parseRecipeHash(window.location.hash))
@@ -279,10 +296,12 @@ export default function App() {
           <CalendarView
             weekStart={state.weekStart}
             plan={state.weekPlan}
+            inventory={state.inventory}
             onShiftWeek={household.shiftWeek}
             onGoToCurrentWeek={household.goToCurrentWeek}
             onSaveMeal={household.setMeal}
             onClearMeal={household.clearMeal}
+            onAddRecipe={household.addRecipe}
             onOpenCook={openCook}
           />
         )}

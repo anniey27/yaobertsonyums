@@ -595,44 +595,25 @@ export function mealHasCookPage(meal: PlannedMeal): boolean {
 }
 
 /**
- * Fallback cook page from a planned meal when the recipe library entry is missing
- * (sync lag, cleared custom recipes, etc.).
+ * Cook page from a planned meal — always builds real how-to from title + ingredients,
+ * never vague “cook it the usual way” filler.
  */
-export function recipeFromPlannedMeal(meal: PlannedMeal): Recipe {
-  const steps = asCookSteps(
-    meal.steps?.length
-      ? meal.steps
-      : [
-          'Gather what you need for this meal.',
-          `Cook ${meal.title} the way you usually do — watch doneness, not just the clock.`,
-          'Taste and adjust salt. Keep Annie’s plate mild; heat on the side for Drew if wanted.',
-          'Plate and serve.',
-        ],
-  )
-  return {
-    id: meal.recipeId || `meal-${meal.id}`,
-    key: meal.ideaKey || meal.id,
+export function recipeFromPlannedMeal(
+  meal: PlannedMeal,
+  inventory: InventoryItem[] = [],
+): Recipe {
+  const ingredients = ingredientsFromPlannedMeal(meal, inventory)
+  const rebuilt = buildManualDinnerRecipe({
     title: meal.title,
-    notes: meal.notes || '',
-    intro:
-      meal.notes?.trim() ||
-      `Assigned cook page for ${meal.title}. Opened from the calendar.`,
-    servings: '2',
-    equipment: [
-      { name: 'Skillet or pot', purpose: 'Main cook' },
-      { name: 'Cutting board + knife', purpose: 'Prep' },
-    ],
-    ingredients: [],
-    steps,
-    serve: 'Hot plates for two. Shared mild; optional heat on the side for Drew.',
-    variations: ['Use leftovers for lunch tomorrow if there’s extra.'],
-    minutes: meal.minutes ?? Math.max(15, steps.length * 4),
-    priority: 50,
-    heat: 'none',
-    style: 'easy',
+    ingredients,
+    notes: meal.notes?.replace(/\s*Serves 2\.\s*/gi, ' ').trim() || undefined,
     mealType: meal.mealType,
+  })
+  return {
+    ...rebuilt,
+    id: meal.recipeId || `meal-${meal.id}`,
+    key: meal.ideaKey || rebuilt.key,
     forWhom: meal.forWhom,
-    source: 'planned',
   }
 }
 
@@ -683,20 +664,127 @@ export function assignOptionConsuming(
   return { meal, inventory: consumed.inventory }
 }
 
-function classifyManualIngredient(name: string): 'protein' | 'veg' | 'carb' | 'dairy' | 'other' {
+function classifyManualIngredient(name: string): 'protein' | 'veg' | 'carb' | 'dairy' | 'sauce' | 'other' {
   const n = name.toLowerCase()
-  if (/leftover|mash|stuffing/.test(n)) return 'other'
-  if (/pork|chicken|beef|sausage|lamb|turkey|spam|steak|bacon|ham|tofu|salmon|tuna|fish|nugget|meat/.test(n)) {
+  if (/pork|chicken|beef|sausage|lamb|turkey|spam|steak|bacon|ham|tofu|salmon|tuna|fish|nugget|meat|belly/.test(n)) {
     return 'protein'
   }
-  if (/rice|pasta|udon|noodle|tortilla|bagel|bread|potato|macaroni|couscous|quinoa|oat/.test(n)) {
+  if (/sauce|paste|douban|tianmian|miso|soy|oyster|mayo|mustard|ketchup|vinegar|mirin|oil|dressing/.test(n)) {
+    return 'sauce'
+  }
+  if (
+    /rice|pasta|udon|noodle|tortilla|bagel|bread|potato|mash|stuffing|macaroni|couscous|quinoa|oat/.test(
+      n,
+    )
+  ) {
     return 'carb'
   }
-  if (/broccoli|lettuce|pepper|onion|garlic|tomato|spinach|kale|carrot|celery|cucumber|zucchini|cabbage|veg|herb|basil|cilantro|ginger|fruit|apple|berry|grape/.test(n)) {
+  if (/broccoli|lettuce|pepper|onion|garlic|tomato|spinach|kale|carrot|celery|cucumber|zucchini|cabbage|veg|herb|basil|cilantro|ginger|fruit|apple|berry|grape|seaweed/.test(n)) {
     return 'veg'
   }
   if (/cheese|yogurt|milk|butter|cream|egg|parmesan/.test(n)) return 'dairy'
   return 'other'
+}
+
+function defaultIngredientAmount(name: string): string {
+  const n = name.toLowerCase()
+  if (/pork belly/.test(n)) return '1 pack, for 2'
+  if (/chicken|beef|steak|pork|sausage|spam|turkey/.test(n)) return 'enough for 2'
+  if (/broccoli/.test(n)) return '1 head, florets'
+  if (/mash|potato/.test(n)) return '2 servings'
+  if (/rice|pasta|udon|noodle|macaroni/.test(n)) return '2 servings'
+  if (/onion|garlic/.test(n)) return 'to taste'
+  if (/sauce|paste|soy|oil|mirin|vinegar|mayo/.test(n)) return '1–2 tbsp'
+  if (/cheese|egg/.test(n)) return 'as needed'
+  return 'for 2'
+}
+
+/** Thin / vague cook pages we should rebuild from title + ingredients. */
+export function isThinCookRecipe(recipe: Recipe): boolean {
+  const blob = [
+    recipe.intro ?? '',
+    ...asCookSteps(recipe.steps).map((s) => s.instruction),
+  ]
+    .join(' ')
+    .toLowerCase()
+  if (/way you usually|gather what you need|opened from the calendar|following the linked recipe/.test(blob)) {
+    return true
+  }
+  const steps = asCookSteps(recipe.steps)
+  if ((recipe.source === 'manual' || recipe.source === 'planned') && steps.length > 0 && steps.length < 4) {
+    return true
+  }
+  if ((recipe.source === 'manual' || recipe.source === 'planned') && !(recipe.ingredients?.length > 0)) {
+    return true
+  }
+  return false
+}
+
+/** Recover ingredient lines from a planned meal for cook-page rebuild. */
+export function ingredientsFromPlannedMeal(
+  meal: PlannedMeal,
+  inventory: InventoryItem[] = [],
+): RecipeIngredient[] {
+  const byId = new Map(inventory.map((i) => [i.id, i]))
+  const out: RecipeIngredient[] = []
+  const seen = new Set<string>()
+
+  const push = (name: string, amount?: string, inventoryId?: string) => {
+    const key = (inventoryId || name).toLowerCase()
+    if (!name.trim() || seen.has(key)) return
+    seen.add(key)
+    out.push({
+      name: name.trim(),
+      amount: amount?.trim() || defaultIngredientAmount(name),
+      inventoryId,
+    })
+  }
+
+  for (const row of meal.consumedItems ?? []) {
+    push(row.name, row.quantity, row.id)
+  }
+  for (const id of meal.usesItemIds ?? []) {
+    const row = byId.get(id) || (meal.consumedItems ?? []).find((i) => i.id === id)
+    if (row) push(row.name, row.quantity, row.id)
+  }
+  for (const id of meal.partialItemIds ?? []) {
+    const row = byId.get(id)
+    if (row) push(row.name, row.quantity, row.id)
+  }
+  for (const need of meal.needsShopping ?? []) {
+    const name = need.replace(/\s*\(optional\)\s*$/i, '').trim()
+    if (name) push(name)
+  }
+  return out
+}
+
+/**
+ * Rebuild a thin/missing cook page from meal title + recovered ingredients.
+ * Keeps existing id/key when provided so calendar recipeId still resolves.
+ */
+export function enrichCookRecipe(
+  recipe: Recipe,
+  meal?: PlannedMeal,
+  inventory: InventoryItem[] = [],
+): Recipe {
+  if (!isThinCookRecipe(recipe) && recipe.ingredients?.length) return recipe
+  const ingredients =
+    recipe.ingredients?.length > 0
+      ? recipe.ingredients
+      : meal
+        ? ingredientsFromPlannedMeal(meal, inventory)
+        : []
+  const rebuilt = buildManualDinnerRecipe({
+    title: recipe.title || meal?.title || 'Dinner',
+    ingredients,
+    notes: (meal?.notes || recipe.notes || '').replace(/\s*Serves 2\.\s*/gi, ' ').trim() || undefined,
+    mealType: recipe.mealType ?? meal?.mealType,
+  })
+  return {
+    ...rebuilt,
+    id: recipe.id || rebuilt.id,
+    key: recipe.key || rebuilt.key,
+  }
 }
 
 /**
@@ -709,172 +797,241 @@ export function buildManualDinnerRecipe(input: {
   notes?: string
   mealType?: MealType
 }): Recipe {
-  const title = input.title.trim()
+  const title = input.title.trim() || 'Dinner'
   const ingredients = input.ingredients
     .map((ing) => ({
       ...ing,
       name: ing.name.trim(),
-      amount: ing.amount?.trim() || undefined,
+      amount: ing.amount?.trim() || defaultIngredientAmount(ing.name),
     }))
     .filter((ing) => ing.name)
 
   const names = ingredients.map((i) => i.name)
-  const joined = names.join(', ') || 'what you listed'
+  const joined = names.join(', ') || 'pantry staples'
   const proteins = names.filter((n) => classifyManualIngredient(n) === 'protein')
   const vegs = names.filter((n) => classifyManualIngredient(n) === 'veg')
   const carbs = names.filter((n) => classifyManualIngredient(n) === 'carb')
+  const sauces = names.filter((n) => classifyManualIngredient(n) === 'sauce')
   const leftovers = names.filter((n) => /leftover/i.test(n))
-  const heatSide = /pork|lamb|sausage|steak|spam|chili|spicy/i.test(`${title} ${joined}`)
+  const heatSide = /pork|lamb|sausage|steak|spam|chili|spicy|douban/i.test(`${title} ${joined}`)
 
   const style: MealStyle = /pasta|udon|macaroni|noodle|alfredo|marinara/i.test(`${title} ${joined}`)
     ? 'pasta'
     : /tortilla|taco|salsa|burrito/i.test(`${title} ${joined}`)
       ? 'mexican'
-      : /soy|rice|udon|tofu|spam|pork|ginger|miso|dashi/i.test(`${title} ${joined}`)
+      : /soy|rice|udon|tofu|spam|pork|ginger|miso|dashi|douban|tianmian/i.test(`${title} ${joined}`)
         ? 'asian'
         : /sandwich|bagel|wrap/i.test(`${title} ${joined}`)
           ? 'sandwich'
           : 'easy'
 
   const heat: HeatLevel = heatSide ? 'optional-side' : 'none'
-  const onePot = leftovers.length > 0 || (proteins.length <= 1 && vegs.length <= 2 && carbs.length <= 1)
+  const mashCarb = carbs.find((c) => /mash|potato/i.test(c))
+  const riceCarb = carbs.find((c) => /rice/i.test(c) && !/mash/i.test(c))
+  const noodleCarb = carbs.find((c) => /pasta|udon|noodle|macaroni/i.test(c))
+  const onePot = !mashCarb && !noodleCarb && proteins.length <= 1 && vegs.length <= 2
 
   const equipment: RecipeEquipmentNeed[] = [
     {
-      name: onePot ? 'Large skillet or sauté pan' : 'Skillet + side pot',
-      purpose: onePot
-        ? 'Cook protein and veg in one pan'
-        : 'Main cook in the skillet; carbs or sauce on the side',
+      name: onePot ? 'Large skillet' : 'Skillet + side pan',
+      purpose: onePot ? 'Protein + veg together' : 'Main cook; carb or mash on the side',
     },
-    { name: 'Chef’s knife + board', purpose: 'Prep ingredients cleanly' },
-    { name: 'Tongs or spatula', purpose: 'Flip and toss without crowding the pan' },
+    { name: 'Knife + board', purpose: 'Prep' },
+    { name: 'Tongs or spatula', purpose: 'Flip / toss' },
   ]
-  if (carbs.some((c) => /rice/i.test(c))) {
-    equipment.push({ name: 'Rice cooker or pot with lid', purpose: 'Start rice before the skillet' })
+  if (riceCarb) {
+    equipment.push({ name: 'Rice cooker or pot', purpose: 'Rice ready when the pan finishes' })
   }
-  if (carbs.some((c) => /pasta|udon|noodle|macaroni/i.test(c))) {
-    equipment.push({ name: 'Pasta pot + colander', purpose: 'Boil noodles; save a splash of water' })
+  if (noodleCarb) {
+    equipment.push({ name: 'Pasta pot + colander', purpose: 'Boil noodles; save pasta water' })
   }
-  if (leftovers.length) {
+  if (mashCarb || leftovers.length) {
     equipment.push({
-      name: 'Microwave-safe dish or covered skillet',
-      purpose: 'Reheat leftovers evenly until hot through',
+      name: 'Covered skillet or microwave dish',
+      purpose: 'Reheat mash / leftovers hot through',
     })
   }
 
   const proteinLabel = proteins[0] ?? 'protein'
   const vegLabel = vegs.length ? vegs.join(' + ') : 'veg'
-  const carbLabel = carbs[0]
+  const sauceLabel = sauces.length ? sauces.join(' + ') : ''
+  const porkBelly = /pork belly|belly/i.test(proteinLabel)
+  const spam = /spam/i.test(proteinLabel)
 
   const steps: CookStep[] = []
-  if (carbLabel && /rice/i.test(carbLabel)) {
+
+  // 1) Start carbs / mash first so timing lines up
+  if (riceCarb) {
     steps.push({
-      instruction: `Start ${carbLabel} in the cooker (or reheat leftover rice) so it’s ready when the pan is done.`,
+      instruction: `Start ${riceCarb} now (cooker or pot) so it’s ready when the skillet finishes.`,
       minutes: 2,
-      tip: 'Cold leftover rice is fine — loosen with a splash of water when reheating.',
+      tip: 'Leftover rice: loosen with a splash of water when reheating.',
     })
-  } else if (carbLabel && /pasta|udon|noodle|macaroni/i.test(carbLabel)) {
+  } else if (noodleCarb) {
     steps.push({
-      instruction: `Bring a pot of salted water to a boil for ${carbLabel}. You’ll drop the noodles when the skillet is almost ready.`,
+      instruction: `Put a pot of salted water on for ${noodleCarb}. Drop noodles when the skillet is nearly done.`,
       minutes: 3,
-      tip: 'Save ½ cup pasta water before draining — it loosens sauce without thinning flavor.',
+      tip: 'Save ½ cup pasta water before draining.',
     })
-  } else if (leftovers.length) {
+  } else if (mashCarb) {
     steps.push({
-      instruction: `Pull ${leftovers.join(' + ')} from the fridge and set out a skillet or microwave dish.`,
+      instruction: `Scoop ${mashCarb} into a microwave-safe dish or small pan with a splash of water or milk. Cover — you’ll reheat while the protein finishes.`,
       minutes: 2,
-      why: 'Cold leftovers need a real reheat — not a lukewarm fridge bite.',
-    })
-  } else {
-    steps.push({
-      instruction: 'Clear the board, set out plates, and gather salt, pepper, and any sauce you want on the side.',
-      minutes: 2,
+      why: 'Mash needs gentle steam so it doesn’t dry out.',
     })
   }
 
-  steps.push({
-    instruction: proteins.length
-      ? `Prep ${proteins.join(' + ')}: pat dry if needed, slice or break up, and season lightly with salt (and pepper).`
-      : `Chop ${vegLabel} into even bite-size pieces so everything cooks at the same pace.`,
-    minutes: 4,
-    tip: 'Dry surfaces brown; wet ones steam.',
-    why: 'Even pieces mean you aren’t waiting on one stubborn chunk.',
-  })
-
-  if (vegs.length && proteins.length) {
-    steps.push({
-      instruction: `Prep ${vegLabel} while the pan heats — florets, slices, or strips ready to go.`,
-      minutes: 3,
-    })
-  }
-
+  // 2) Prep
   if (proteins.length) {
-    steps.push({
-      instruction: `Heat the skillet over medium-high until a drop of water skitters. Add ${proteinLabel} in a single layer (a little oil only if the pan looks dry).`,
-      minutes: 1,
-    })
-    steps.push({
-      instruction: `Cook ${proteinLabel} without fussing too much until browned and hot through, then flip or break up as needed.`,
-      minutes: 7,
-      doneness: /chicken|turkey|poultry/i.test(proteinLabel)
-        ? 'Opaque and 165°F in the thickest piece.'
-        : /pork|beef|steak|lamb|sausage/i.test(proteinLabel)
-          ? 'Browned edges; cooked to your preferred doneness.'
-          : 'Hot through with browned spots.',
-      tip: 'If it smokes hard, nudge the heat down a notch — still hot, just not scorched.',
-    })
-  } else if (leftovers.length) {
-    steps.push({
-      instruction: `Warm ${leftovers.join(' + ')} in a covered skillet with a splash of water or stock, or microwave in short bursts, stirring once.`,
-      minutes: 5,
-      doneness: 'Steaming hot all the way through (165°F if it has meat).',
-      tip: 'Steam brings leftovers back to life instead of drying them out.',
-    })
-  } else {
-    steps.push({
-      instruction: `Warm a little oil in the skillet over medium heat. Add ${vegLabel}.`,
-      minutes: 1,
-    })
+    if (porkBelly) {
+      steps.push({
+        instruction: `Open ${proteinLabel}. Pat dry. Slice into ½-inch strips or bite pieces so it crisps evenly.`,
+        minutes: 4,
+        tip: 'Dry surface = better browning.',
+        doneness: 'Pieces roughly the same size.',
+      })
+    } else if (spam) {
+      steps.push({
+        instruction: `Slice ${proteinLabel} into ¼-inch slabs. Pat dry.`,
+        minutes: 3,
+      })
+    } else {
+      steps.push({
+        instruction: `Prep ${proteins.join(' + ')}: pat dry, slice or break up, season lightly with salt and pepper.`,
+        minutes: 4,
+        tip: 'Even pieces cook at the same pace.',
+      })
+    }
   }
 
   if (vegs.length) {
     steps.push({
-      instruction: proteins.length
-        ? `Add ${vegLabel} to the pan. Toss until bright and just tender, 3–5 minutes. Splash soy, a pinch of salt, or a spoon of water if the pan is dry.`
-        : `Cook ${vegLabel} until tender-crisp and seasoned. Taste and adjust salt.`,
-      minutes: 5,
-      doneness: 'Bright color with a little bite — not olive-drab mush.',
-      why: 'Keeping veg lively keeps the plate feeling fresh next to richer bits.',
+      instruction: /broccoli/i.test(vegLabel)
+        ? `Cut ${vegLabel} into even florets. Rinse and shake dry.`
+        : `Chop ${vegLabel} into bite-size pieces.`,
+      minutes: 3,
+      tip: /broccoli/i.test(vegLabel) ? 'Similar-size florets finish together.' : undefined,
+    })
+  } else if (!proteins.length) {
+    steps.push({
+      instruction: `Set out ${joined}. Seasonings ready: salt, pepper${sauceLabel ? `, ${sauceLabel}` : ''}.`,
+      minutes: 2,
     })
   }
 
-  if (carbLabel && /pasta|udon|noodle|macaroni/i.test(carbLabel)) {
+  // 3) Cook protein
+  if (proteins.length) {
+    if (porkBelly) {
+      steps.push({
+        instruction: `Heat a dry skillet over medium. Lay ${proteinLabel} in a single layer. Let fat render and edges brown — don’t stir for the first 2–3 minutes.`,
+        minutes: 8,
+        doneness: 'Edges crisp and golden; meat hot through. Spoon off excess fat if the pan pools.',
+        tip: 'Medium heat renders fat without burning the sugars in the glaze.',
+        why: 'Crowding steams instead of crisps.',
+      })
+      steps.push({
+        instruction: sauceLabel
+          ? `Toss with ${sauceLabel} (about 1 tbsp) or a splash of soy + pinch of sugar. Coat and cook 30–60 seconds more.`
+          : `Optional glaze: splash of soy + pinch of sugar or honey. Toss 30–60 seconds until shiny.`,
+        minutes: 1,
+        tip: 'Keep heat moderate so the glaze doesn’t scorch.',
+      })
+    } else if (spam) {
+      steps.push({
+        instruction: `Medium skillet, light oil if needed. Fry ${proteinLabel} until both sides are deep brown.`,
+        minutes: 6,
+        doneness: 'Crisp edges, hot center.',
+      })
+    } else {
+      steps.push({
+        instruction: `Medium-high skillet. Add ${proteinLabel} in a single layer (oil only if the pan is dry).`,
+        minutes: 1,
+      })
+      steps.push({
+        instruction: `Cook ${proteinLabel} until browned and hot through; flip or break up as needed.`,
+        minutes: 7,
+        doneness: /chicken|turkey|poultry/i.test(proteinLabel)
+          ? 'Opaque; 165°F in the thickest piece.'
+          : /pork|beef|steak|lamb|sausage/i.test(proteinLabel)
+            ? 'Browned; cooked to preferred doneness.'
+            : 'Hot through with browned spots.',
+        tip: 'If it smokes hard, drop the heat one notch.',
+      })
+    }
+  } else if (leftovers.length && !mashCarb) {
     steps.push({
-      instruction: `Boil ${carbLabel} until al dente. Drain (save pasta water), then toss with the skillet contents, loosening with a splash of pasta water if needed.`,
+      instruction: `Warm ${leftovers.join(' + ')} covered with a splash of water or stock (skillet or microwave), stirring once.`,
+      minutes: 5,
+      doneness: 'Steaming hot through (165°F if meat).',
+    })
+  }
+
+  // 4) Veg
+  if (vegs.length) {
+    if (/broccoli/i.test(vegLabel) && proteins.length) {
+      steps.push({
+        instruction: `Push protein aside or lift to a plate. Add ${vegLabel} to the pan with a splash of water; cover 2 minutes to steam, then uncover and toss until bright green and tender-crisp. Season with salt${sauceLabel ? ` or a little ${sauces[0]}` : ' or soy'}.`,
+        minutes: 5,
+        doneness: 'Bright green with a little bite — not olive mush.',
+        tip: 'Steam-then-sear keeps broccoli juicy.',
+      })
+    } else if (proteins.length) {
+      steps.push({
+        instruction: `Add ${vegLabel}. Toss 3–5 minutes until just tender. Splash water or soy if the pan is dry.`,
+        minutes: 5,
+        doneness: 'Bright color, slight bite.',
+      })
+    } else {
+      steps.push({
+        instruction: `Medium skillet, light oil. Cook ${vegLabel} until tender-crisp; salt to taste${sauceLabel ? `; finish with ${sauceLabel}` : ''}.`,
+        minutes: 6,
+        doneness: 'Seasoned and still lively.',
+      })
+    }
+  }
+
+  // 5) Finish carb / mash / noodles
+  if (noodleCarb) {
+    steps.push({
+      instruction: `Boil ${noodleCarb} to al dente. Drain (save pasta water). Toss with the skillet; loosen with pasta water if tight.`,
       minutes: 10,
-      doneness: 'Noodles with a little resistance; sauce clinging, not pooling.',
+      doneness: 'Noodles with a little resistance; sauce clinging.',
+    })
+  }
+  if (mashCarb) {
+    steps.push({
+      instruction: `Reheat ${mashCarb} covered until steaming hot (microwave ~2 min, stirring once, or low skillet). Fluff and taste salt.`,
+      minutes: 3,
+      doneness: 'Hot through, creamy — not dry crust.',
+    })
+  }
+  if (riceCarb && !proteins.length && !vegs.length) {
+    steps.push({
+      instruction: `Finish ${riceCarb}; season and plate.`,
+      minutes: 2,
     })
   }
 
   steps.push({
-    instruction: 'Taste the pan. Adjust salt or a splash of acidity (soy, lemon, vinegar) if it needs lift. Kill the heat.',
+    instruction: sauceLabel
+      ? `Taste. Adjust salt or another spoon of ${sauces[0]}. Kill the heat.`
+      : 'Taste. Adjust salt or a splash of soy / vinegar if it needs lift. Kill the heat.',
     minutes: 1,
   })
 
   steps.push({
-    instruction: carbLabel && /rice/i.test(carbLabel)
-      ? `Plate over ${carbLabel}. Keep the shared food mild — optional chili oil / Cholula only on Drew’s side.`
-      : heatSide
-        ? 'Plate and serve. Optional chili oil / hot sauce in a tiny dish for Drew only — Annie’s plate stays mild.'
-        : 'Plate and serve while it’s hot. Leftovers make an easy lunch tomorrow.',
+    instruction: mashCarb
+      ? `Plate ${mashCarb}, top with ${proteins.length ? proteinLabel : 'the pan'} and ${vegs.length ? vegLabel : 'sides'}. Mild shared plate; chili on the side for Drew only.`
+      : riceCarb
+        ? `Plate over ${riceCarb}. Mild shared plate; optional heat for Drew only.`
+        : heatSide
+          ? 'Plate. Optional chili oil / hot sauce for Drew only — Annie stays mild.'
+          : 'Plate hot. Stash extras for lunch.',
     minutes: 2,
-    tip: leftovers.length
-      ? 'Leftovers deserve a real plate — don’t eat from the fridge container.'
-      : 'If there’s extra, stash it labeled for lunch.',
   })
 
   const minutes = Math.max(
-    18,
+    20,
     steps.reduce((sum, s) => sum + (s.minutes ?? 3), 0),
   )
 
@@ -886,17 +1043,18 @@ export function buildManualDinnerRecipe(input: {
   const key = `manual-${slug || 'dinner'}-${Date.now().toString(36).slice(-4)}`
   const id = `recipe-${key}`
 
-  const mainItems = ingredients.filter((i) => classifyManualIngredient(i.name) !== 'other' || /leftover/i.test(i.name))
+  const mainItems = ingredients.filter((i) => {
+    const c = classifyManualIngredient(i.name)
+    return c === 'protein' || c === 'veg' || c === 'carb' || c === 'dairy' || /leftover/i.test(i.name)
+  })
   const otherItems = ingredients.filter((i) => !mainItems.includes(i))
 
   return {
     id,
     key,
     title,
-    notes:
-      input.notes?.trim() ||
-      `Manual dinner built from ${joined}. Mild shared plate; heat optional on the side for Drew.`,
-    intro: `You already know this one — here’s a full cook page so the timing stays clear. Working with ${joined}. Keep seasoning shared-mild (salt, pepper, soy, garlic); park chili oil or Cholula next to Drew’s plate only if anyone wants heat.`,
+    notes: input.notes?.trim() || `${title} · ${joined}`,
+    intro: `${title} for 2 — ${joined}. Mild shared plate; heat on the side for Drew if anyone wants it.`,
     servings: '2',
     onePot,
     equipment,
@@ -906,19 +1064,17 @@ export function buildManualDinnerRecipe(input: {
         ? [{ heading: 'Main', items: mainItems }]
         : [{ heading: 'Ingredients', items: ingredients }]),
       ...(otherItems.length && mainItems.length
-        ? [{ heading: 'Also using', items: otherItems }]
+        ? [{ heading: 'Sauces & extras', items: otherItems }]
         : []),
     ],
     steps,
-    serve: heatSide
-      ? 'Hot plates, shared table, separate heat.'
-      : 'Serve hot. Mild for both.',
+    serve: heatSide ? 'Hot plates. Heat on the side for Drew.' : 'Serve hot. Mild for both.',
     variations: [
-      'Short on time? Use leftover rice or a microwave reheat for the carb.',
-      'Fold in an egg if you want more protein without spice.',
+      mashCarb ? 'No mash? Serve over rice.' : 'Short on time? Microwave the carb while the skillet runs.',
+      'Egg on top for more protein, still mild.',
       heatSide
-        ? 'Drew: chili crisp or Cholula on the side — never stirred into Annie’s portion.'
-        : 'Add a squeeze of lemon or a splash of vinegar for brightness without heat.',
+        ? 'Drew: chili crisp / Cholula on his plate only.'
+        : 'Lemon or vinegar splash for brightness without heat.',
     ],
     minutes,
     priority: 60,
@@ -985,16 +1141,10 @@ export function assignManualDinnerConsuming(
     })
     .map((ing) => ing.name)
 
-  const notesParts = [
-    input.notes?.trim() || recipe.notes,
-    'Serves 2.',
-  ]
-  if (leftoverNames.length) {
-    notesParts.push(`Using leftovers: ${leftoverNames.join(', ')}.`)
-  }
-  if (needNames.length) {
-    notesParts.push(`Need to buy: ${needNames.join(', ')}.`)
-  }
+  const notesParts: string[] = []
+  if (input.notes?.trim()) notesParts.push(input.notes.trim())
+  if (leftoverNames.length) notesParts.push(`Leftovers: ${leftoverNames.join(', ')}`)
+  if (needNames.length) notesParts.push(`Need: ${needNames.join(', ')}`)
 
   const meal = normalizeMeal({
     id: `${mealType}-${input.day}-manual-${Date.now().toString(36).slice(-4)}`,

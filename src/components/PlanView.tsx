@@ -213,6 +213,7 @@ export function PlanView({
   const [manualExtra, setManualExtra] = useState('')
   const [manualNotes, setManualNotes] = useState('')
   const [manualKitchenQuery, setManualKitchenQuery] = useState('')
+  const [kitchenOpen, setKitchenOpen] = useState(false)
 
   const onHandInventory = useMemo(
     () => inventory.filter((i) => i.location !== 'to-shop'),
@@ -307,6 +308,7 @@ export function PlanView({
     setManualExtra('')
     setManualNotes('')
     setManualKitchenQuery('')
+    setKitchenOpen(false)
   }
 
   function toggleManualItem(id: string) {
@@ -469,9 +471,7 @@ export function PlanView({
     setRefreshRound(nextRound)
     setActiveIds(added.map((a) => a.id))
     setFilter('all')
-    setRefreshNote(
-      `Refreshed ${added.length} option${added.length === 1 ? '' : 's'} from what’s left in the kitchen.`,
-    )
+    setRefreshNote(`Refreshed ${added.length}`)
     seededRef.current = true
   }
 
@@ -531,8 +531,8 @@ export function PlanView({
           <div>
             <h3>Meal options</h3>
             <span className="stat-line">
-              Showing {shownOptions.length}
-              {remainingInPool > 0 ? ` · ${remainingInPool} more in kitchen` : ''}
+              {shownOptions.length}
+              {remainingInPool > 0 ? ` · ${remainingInPool} more` : ''}
               {declinedIds.length > 0 ? ` · ${declinedIds.length} declined` : ''}
             </span>
           </div>
@@ -677,9 +677,7 @@ export function PlanView({
           })}
           {visibleOptions.length === 0 && (
             <p className="empty-day">
-              {filter === 'all'
-                ? 'No options on the list — tap Refresh, or ask Yaobert for a recipe.'
-                : 'Nothing in this filter — try All, or Refresh.'}
+              {filter === 'all' ? 'No options — Refresh.' : 'Nothing here.'}
             </p>
           )}
         </div>
@@ -709,11 +707,11 @@ export function PlanView({
                 />
               </label>
               <label className="field">
-                From which meal? <span className="hint">(optional)</span>
+                From meal
                 <input
                   value={loFrom}
                   onChange={(e) => setLoFrom(e.target.value)}
-                  placeholder="Crispy pork belly + broccoli"
+                  placeholder="Optional"
                   list="planned-meal-titles"
                 />
                 <datalist id="planned-meal-titles">
@@ -759,7 +757,7 @@ export function PlanView({
                 </button>
               </li>
             ))}
-            {leftovers.length === 0 && <li className="stat-line">No leftovers logged yet.</li>}
+            {leftovers.length === 0 && <li className="stat-line">None</li>}
           </ul>
         </div>
       </div>
@@ -773,12 +771,13 @@ export function PlanView({
             onClick={() => setAssigning(null)}
           />
           <form className="assign-sheet form-sheet" onSubmit={confirmAssign}>
-            <h3>Put on the calendar</h3>
+            <h3>Assign</h3>
             <p className="meal-notes">
-              {assigning.title} · ~{assigning.minutes} min
+              {assigning.title}
+              {assigning.minutes ? ` · ~${assigning.minutes} min` : ''}
             </p>
             {assigning.missingRequired.length > 0 && (
-              <p className="missing-line">Still need: {assigning.missingRequired.join(', ')}</p>
+              <p className="missing-line">Need: {assigning.missingRequired.join(', ')}</p>
             )}
             <div className="form-grid">
               <label className="field">
@@ -857,18 +856,13 @@ export function PlanView({
           />
           <form className="assign-sheet form-sheet manual-sheet" onSubmit={confirmManual}>
             <h3>Manual dinner</h3>
-            <p className="meal-notes">
-              Dinner you already know — pick kitchen items and any needs (serves 2). We’ll build a
-              full cook page with equipment and timed steps. Leftovers and full-use items deduct
-              the same way as Assign.
-            </p>
             <div className="form-grid">
               <label className="field" style={{ gridColumn: '1 / -1' }}>
-                What are you making?
+                Dinner
                 <input
                   value={manualTitle}
                   onChange={(e) => setManualTitle(e.target.value)}
-                  placeholder="e.g. Stir-fry with whatever’s left"
+                  placeholder="Pork belly, mash, broccoli"
                   required
                   autoFocus
                 />
@@ -926,72 +920,97 @@ export function PlanView({
                   <option value="both">Both / together</option>
                 </select>
               </label>
-              <div className="field" style={{ gridColumn: '1 / -1' }}>
-                <div className="manual-kitchen-head">
-                  <span>From the kitchen</span>
-                  <span className="hint">
-                    {manualKitchenItems.length} of {onHandInventory.length} shown
+              <div className="field manual-kitchen-field" style={{ gridColumn: '1 / -1' }}>
+                <button
+                  type="button"
+                  className="manual-collapse-toggle"
+                  aria-expanded={kitchenOpen}
+                  onClick={() => setKitchenOpen((v) => !v)}
+                >
+                  <span>
+                    From the kitchen
+                    {manualPickIds.length > 0 ? ` · ${manualPickIds.length}` : ''}
                   </span>
-                </div>
-                <input
-                  type="search"
-                  className="manual-kitchen-search"
-                  value={manualKitchenQuery}
-                  onChange={(e) => setManualKitchenQuery(e.target.value)}
-                  placeholder="Search kitchen — e.g. broccoli"
-                  autoComplete="off"
-                />
-                <div className="manual-ing-list">
-                  {manualKitchenItems.map(({ item, reserved }) => {
-                    const checked = manualPickIds.includes(item.id)
-                    return (
-                      <label
-                        key={item.id}
-                        className={`manual-ing-chip${checked ? ' on' : ''}${reserved ? ' reserved' : ''}`}
+                  <span className="manual-collapse-chevron">{kitchenOpen ? 'Hide' : 'Show'}</span>
+                </button>
+                {!kitchenOpen && manualPickIds.length > 0 && (
+                  <div className="manual-picked-compact">
+                    {manualPickIds.map((id) => {
+                      const item = onHandInventory.find((i) => i.id === id)
+                      if (!item) return null
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          className="manual-ing-chip on compact"
+                          onClick={() => toggleManualItem(id)}
+                        >
+                          {item.name} ×
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+                {kitchenOpen && (
+                  <>
+                    <input
+                      type="search"
+                      className="manual-kitchen-search"
+                      value={manualKitchenQuery}
+                      onChange={(e) => setManualKitchenQuery(e.target.value)}
+                      placeholder="Search…"
+                      autoComplete="off"
+                    />
+                    <div className="manual-ing-list">
+                      {manualKitchenItems.map(({ item, reserved }) => {
+                        const checked = manualPickIds.includes(item.id)
+                        return (
+                          <label
+                            key={item.id}
+                            className={`manual-ing-chip${checked ? ' on' : ''}${reserved ? ' reserved' : ''}`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleManualItem(item.id)}
+                            />
+                            <span>
+                              {item.name}
+                              {item.isLeftover ? ' · leftover' : ''}
+                              {reserved ? ` · ${formatDayLabel(reserved.day).weekday}` : ''}
+                              <em>{item.quantity}</em>
+                            </span>
+                          </label>
+                        )
+                      })}
+                      {onHandInventory.length === 0 && (
+                        <p className="stat-line">Kitchen empty</p>
+                      )}
+                      {onHandInventory.length > 0 && manualKitchenItems.length === 0 && (
+                        <p className="stat-line">No match</p>
+                      )}
+                    </div>
+                    {kitchenSearchMiss && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary manual-need-quick"
+                        onClick={() => {
+                          appendNeedName(manualKitchenQuery.trim())
+                          setManualKitchenQuery('')
+                        }}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleManualItem(item.id)}
-                        />
-                        <span>
-                          {item.name}
-                          {item.isLeftover ? ' · leftover' : ''}
-                          {reserved ? ` · on ${formatDayLabel(reserved.day).weekday}` : ''}
-                          <em>{item.quantity}</em>
-                        </span>
-                      </label>
-                    )
-                  })}
-                  {onHandInventory.length === 0 && (
-                    <p className="stat-line">
-                      Nothing on hand — mark what you Need below, or add items in Kitchen.
-                    </p>
-                  )}
-                  {onHandInventory.length > 0 && manualKitchenItems.length === 0 && (
-                    <p className="stat-line">No on-hand items match “{manualKitchenQuery.trim()}”.</p>
-                  )}
-                </div>
-                {kitchenSearchMiss && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary manual-need-quick"
-                    onClick={() => {
-                      appendNeedName(manualKitchenQuery.trim())
-                      setManualKitchenQuery('')
-                    }}
-                  >
-                    Need {manualKitchenQuery.trim()}
-                  </button>
+                        Need {manualKitchenQuery.trim()}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
               <div className="field" style={{ gridColumn: '1 / -1' }}>
                 <div className="manual-kitchen-head">
-                  <span>Need to buy</span>
-                  <span className="hint">to-shop list</span>
+                  <span>Need</span>
                 </div>
                 {needInventory.length > 0 && (
-                  <div className="manual-ing-list">
+                  <div className="manual-ing-list manual-need-list">
                     {needInventory.map((item) => {
                       const checked = manualNeedIds.includes(item.id)
                       return (
@@ -1005,7 +1024,7 @@ export function PlanView({
                             onChange={() => toggleManualNeed(item.id)}
                           />
                           <span>
-                            Need {item.name}
+                            {item.name}
                             <em>{item.quantity}</em>
                           </span>
                         </label>
@@ -1014,7 +1033,7 @@ export function PlanView({
                   </div>
                 )}
                 <label className="field" style={{ marginTop: '0.45rem' }}>
-                  Add needs <span className="hint">(comma-separated)</span>
+                  Add needs
                   <input
                     value={manualExtra}
                     onChange={(e) => setManualExtra(e.target.value)}
@@ -1023,11 +1042,11 @@ export function PlanView({
                 </label>
               </div>
               <label className="field" style={{ gridColumn: '1 / -1' }}>
-                Notes <span className="hint">(optional)</span>
+                Notes
                 <input
                   value={manualNotes}
                   onChange={(e) => setManualNotes(e.target.value)}
-                  placeholder="Quick weeknight thing"
+                  placeholder="Optional"
                 />
               </label>
             </div>

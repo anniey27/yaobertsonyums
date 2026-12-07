@@ -1,45 +1,79 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDayLabel, toISODate, weekDays } from '../lib/dates'
 import {
+  buildManualDinnerRecipe,
   cookLabel,
+  ingredientsFromPlannedMeal,
   makeDineOutSlot,
   makeTbdSlot,
   mealHasCookPage,
   mealLabel,
   shoppingGaps,
 } from '../lib/meals'
-import type { CookBy, MealType, PlannedMeal } from '../types'
+import { stepLines } from '../lib/recipeFormat'
+import type {
+  CookBy,
+  InventoryItem,
+  MealType,
+  PlannedMeal,
+  Recipe,
+  RecipeIngredient,
+} from '../types'
 
 type Props = {
   weekStart: string
   plan: PlannedMeal[]
+  inventory: InventoryItem[]
   onShiftWeek: (delta: number) => void
   onGoToCurrentWeek: () => void
   onSaveMeal: (meal: PlannedMeal) => void
   onClearMeal: (id: string) => void
+  onAddRecipe?: (recipe: Recipe) => void
   /** Open GPT-depth cook page for an assigned meal (Manual dinner or Plan assign). */
   onOpenCook?: (meal: PlannedMeal) => void
+}
+
+function ingredientsTextFromMeal(meal: PlannedMeal, inventory: InventoryItem[]): string {
+  return ingredientsFromPlannedMeal(meal, inventory)
+    .map((i) => (i.amount ? `${i.name} — ${i.amount}` : i.name))
+    .join('\n')
+}
+
+function parseIngredientsText(text: string): RecipeIngredient[] {
+  return text
+    .split(/\n|,/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const parts = line.split(/\s+[—–-]\s+|\s+:\s+/)
+      if (parts.length >= 2) {
+        return { name: parts[0].trim(), amount: parts.slice(1).join(' - ').trim() }
+      }
+      return { name: line }
+    })
 }
 
 export function CalendarView({
   weekStart,
   plan,
+  inventory,
   onShiftWeek,
   onGoToCurrentWeek,
   onSaveMeal,
   onClearMeal,
+  onAddRecipe,
   onOpenCook,
 }: Props) {
   const days = weekDays(weekStart)
   const todayIso = toISODate(new Date())
   const gaps = shoppingGaps(plan)
   const [editing, setEditing] = useState<PlannedMeal | null>(null)
+  const [editIngredients, setEditIngredients] = useState('')
   const todayRef = useRef<HTMLElement | null>(null)
 
   const goTodayRef = useRef(onGoToCurrentWeek)
   goTodayRef.current = onGoToCurrentWeek
 
-  // Land on the week that contains today whenever Calendar opens / day rolls over.
   useEffect(() => {
     goTodayRef.current()
     const now = new Date()
@@ -65,11 +99,69 @@ export function CalendarView({
     return map
   }, [plan, days])
 
+  function startEdit(meal: PlannedMeal) {
+    setEditing(meal)
+    setEditIngredients(
+      meal.slotKind === 'meal' ? ingredientsTextFromMeal(meal, inventory) : '',
+    )
+  }
+
   function saveEdit(e: React.FormEvent) {
     e.preventDefault()
     if (!editing) return
-    onSaveMeal(editing)
+
+    if (editing.slotKind !== 'meal') {
+      onSaveMeal(editing)
+      setEditing(null)
+      setEditIngredients('')
+      return
+    }
+
+    const parsed = parseIngredientsText(editIngredients)
+    const recovered = ingredientsFromPlannedMeal(editing, inventory)
+    const byName = new Map(recovered.map((i) => [i.name.toLowerCase(), i]))
+    const ingredients =
+      parsed.length > 0
+        ? parsed.map((p) => {
+            const hit = byName.get(p.name.toLowerCase())
+            return {
+              name: p.name,
+              amount: p.amount || hit?.amount,
+              inventoryId: hit?.inventoryId,
+            }
+          })
+        : recovered
+
+    const recipe = buildManualDinnerRecipe({
+      title: editing.title.trim(),
+      ingredients,
+      notes: editing.notes?.trim() || undefined,
+      mealType: editing.mealType,
+    })
+    // Keep stable ids when editing an existing cook page
+    const stable = {
+      ...recipe,
+      id: editing.recipeId || recipe.id,
+      key: editing.ideaKey || recipe.key,
+    }
+    onAddRecipe?.(stable)
+
+    onSaveMeal({
+      ...editing,
+      title: editing.title.trim(),
+      notes: editing.notes ?? '',
+      recipeId: stable.id,
+      ideaKey: stable.key,
+      minutes: stable.minutes,
+      steps: stepLines(stable.steps),
+      needsShopping:
+        ingredients
+          .filter((i) => !i.inventoryId)
+          .map((i) => i.name)
+          .filter(Boolean) || editing.needsShopping,
+    })
     setEditing(null)
+    setEditIngredients('')
   }
 
   const plannedCount = plan.filter((m) => m.slotKind === 'meal').length
@@ -108,14 +200,17 @@ export function CalendarView({
             >
               <div className="day-label">
                 <strong>{label.weekday}</strong>
-                <span>{label.date}{isToday ? ' · today' : ''}</span>
+                <span>
+                  {label.date}
+                  {isToday ? ' · today' : ''}
+                </span>
               </div>
-              {meals.length === 0 && <p className="empty-day">Nothing planned</p>}
+              {meals.length === 0 && <p className="empty-day">Empty</p>}
               {meals.map((meal) =>
                 editing?.id === meal.id ? (
                   <form key={meal.id} className="form-sheet nest-form" onSubmit={saveEdit}>
                     <label className="field">
-                      Title
+                      Dinner
                       <input
                         value={editing.title}
                         onChange={(e) => setEditing({ ...editing, title: e.target.value })}
@@ -148,20 +243,40 @@ export function CalendarView({
                       </select>
                     </label>
                     {editing.slotKind === 'meal' && (
-                      <label className="field">
-                        Who cooks
-                        <select
-                          value={editing.cookedBy}
-                          onChange={(e) =>
-                            setEditing({ ...editing, cookedBy: e.target.value as CookBy })
-                          }
-                        >
-                          <option value="either">Either</option>
-                          <option value="annie">Annie</option>
-                          <option value="drew">Drew</option>
-                          <option value="both">Both</option>
-                        </select>
-                      </label>
+                      <>
+                        <label className="field">
+                          Who cooks
+                          <select
+                            value={editing.cookedBy}
+                            onChange={(e) =>
+                              setEditing({ ...editing, cookedBy: e.target.value as CookBy })
+                            }
+                          >
+                            <option value="either">Either</option>
+                            <option value="annie">Annie</option>
+                            <option value="drew">Drew</option>
+                            <option value="both">Both</option>
+                          </select>
+                        </label>
+                        <label className="field">
+                          Ingredients
+                          <textarea
+                            className="edit-ingredients"
+                            rows={4}
+                            value={editIngredients}
+                            onChange={(e) => setEditIngredients(e.target.value)}
+                            placeholder={'pork belly — 1 pack\nbroccoli — 1 head\nmash'}
+                          />
+                        </label>
+                        <label className="field">
+                          Notes
+                          <input
+                            value={editing.notes}
+                            onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
+                            placeholder="Optional"
+                          />
+                        </label>
+                      </>
                     )}
                     <label className="field">
                       Type
@@ -177,9 +292,16 @@ export function CalendarView({
                     </label>
                     <div className="form-actions">
                       <button type="submit" className="btn btn-primary">
-                        Save
+                        {editing.slotKind === 'meal' ? 'Save + cook page' : 'Save'}
                       </button>
-                      <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => {
+                          setEditing(null)
+                          setEditIngredients('')
+                        }}
+                      >
                         Cancel
                       </button>
                     </div>
@@ -215,7 +337,7 @@ export function CalendarView({
                           Cook
                         </button>
                       )}
-                      <button type="button" className="btn" onClick={() => setEditing(meal)}>
+                      <button type="button" className="btn" onClick={() => startEdit(meal)}>
                         Edit
                       </button>
                       <button
@@ -253,11 +375,7 @@ export function CalendarView({
       <aside className="shop-list">
         <h3>Shopping gaps</h3>
         {gaps.length === 0 ? (
-          <p className="stat-line">
-            {plannedCount === 0
-              ? 'Assign meals from Plan to see anything you’re short on.'
-              : 'Looking good — mostly using what you have.'}
-          </p>
+          <p className="stat-line">{plannedCount === 0 ? 'No meals yet' : 'Nothing short'}</p>
         ) : (
           <ul>
             {gaps.map((g) => (

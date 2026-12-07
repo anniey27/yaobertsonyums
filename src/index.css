@@ -1284,6 +1284,43 @@ textarea {
   margin-bottom: 0.35rem;
 }
 
+.manual-collapse-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.35rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.manual-collapse-chevron {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.manual-picked-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.35rem;
+}
+
+.manual-ing-chip.compact {
+  min-height: 34px;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.85rem;
+}
+
 .manual-kitchen-search {
   width: 100%;
   margin-bottom: 0.45rem;
@@ -1297,6 +1334,17 @@ textarea {
   max-height: min(40vh, 16rem);
   overflow: auto;
   padding: 0.15rem 0.1rem 0.35rem;
+}
+
+.manual-need-list {
+  max-height: min(24vh, 9rem);
+}
+
+.edit-ingredients {
+  width: 100%;
+  min-height: 5.5rem;
+  resize: vertical;
+  font: inherit;
 }
 
 .manual-ing-chip {
