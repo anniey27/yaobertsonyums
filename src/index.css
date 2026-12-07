@@ -1130,13 +1130,28 @@ textarea {
   max-height: min(88dvh, 760px);
 }
 
+.manual-kitchen-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.35rem;
+}
+
+.manual-kitchen-search {
+  width: 100%;
+  margin-bottom: 0.45rem;
+}
+
 .manual-ing-list {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-  margin-top: 0.35rem;
-  max-height: 10rem;
+  margin-top: 0.15rem;
+  max-height: min(40vh, 16rem);
   overflow: auto;
+  padding: 0.15rem 0.1rem 0.35rem;
 }
 
 .manual-ing-chip {
@@ -1165,6 +1180,10 @@ textarea {
 .manual-ing-chip.on {
   border-color: rgba(194, 110, 140, 0.55);
   background: rgba(255, 236, 242, 0.95);
+}
+
+.manual-ing-chip.reserved {
+  border-style: dashed;
 }
 
 @media (min-width: 721px) {

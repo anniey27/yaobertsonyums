@@ -7,6 +7,7 @@ import {
   listMealOptions,
   nextOptionsBatch,
   OPTIONS_BATCH,
+  reservationsByItemId,
   type RankedMealOption,
 } from '../lib/meals'
 import { recipeHref } from '../lib/recipeFormat'
@@ -143,6 +144,31 @@ export function PlanView({
   const [manualPickIds, setManualPickIds] = useState<string[]>([])
   const [manualExtra, setManualExtra] = useState('')
   const [manualNotes, setManualNotes] = useState('')
+  const [manualKitchenQuery, setManualKitchenQuery] = useState('')
+
+  /** Full kitchen for Manual dinner — do not hide reserved / planned items (Kitchen still has them). */
+  const manualKitchenItems = useMemo(() => {
+    const reserved = reservationsByItemId(plan)
+    const q = manualKitchenQuery.trim().toLowerCase()
+    return [...inventory]
+      .filter((i) => {
+        if (!q) return true
+        const hay = `${i.name} ${i.notes ?? ''} ${i.quantity} ${i.location}`.toLowerCase()
+        return hay.includes(q)
+      })
+      .sort((a, b) => {
+        // Keep picks findable: use-soon first, then A–Z (broccoli near the top when urgent)
+        const urg =
+          (a.urgency === 'use-soon' ? 0 : a.urgency === 'this-week' ? 1 : 2) -
+          (b.urgency === 'use-soon' ? 0 : b.urgency === 'this-week' ? 1 : 2)
+        if (urg !== 0) return urg
+        return a.name.localeCompare(b.name)
+      })
+      .map((item) => ({
+        item,
+        reserved: reserved.get(item.id) ?? null,
+      }))
+  }, [inventory, plan, manualKitchenQuery])
 
   const visibleOptions = useMemo(() => {
     if (filter === 'favorites') return favoriteOptions
@@ -197,6 +223,7 @@ export function PlanView({
     setManualPickIds([])
     setManualExtra('')
     setManualNotes('')
+    setManualKitchenQuery('')
   }
 
   function toggleManualItem(id: string) {
@@ -207,7 +234,7 @@ export function PlanView({
     e.preventDefault()
     if (!manualTitle.trim() || !manualDay) return
     const fromKitchen: RecipeIngredient[] = manualPickIds
-      .map((id) => freeInventory.find((i) => i.id === id))
+      .map((id) => inventory.find((i) => i.id === id))
       .filter((i): i is InventoryItem => !!i)
       .map((i) => ({
         name: i.name,
@@ -731,13 +758,29 @@ export function PlanView({
                   <option value="both">Both / together</option>
                 </select>
               </label>
-              <label className="field" style={{ gridColumn: '1 / -1' }}>
-                From the kitchen
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <div className="manual-kitchen-head">
+                  <span>From the kitchen</span>
+                  <span className="hint">
+                    {manualKitchenItems.length} of {inventory.length} shown
+                  </span>
+                </div>
+                <input
+                  type="search"
+                  className="manual-kitchen-search"
+                  value={manualKitchenQuery}
+                  onChange={(e) => setManualKitchenQuery(e.target.value)}
+                  placeholder="Search kitchen — e.g. broccoli"
+                  autoComplete="off"
+                />
                 <div className="manual-ing-list">
-                  {freeInventory.slice(0, 40).map((item) => {
+                  {manualKitchenItems.map(({ item, reserved }) => {
                     const checked = manualPickIds.includes(item.id)
                     return (
-                      <label key={item.id} className={`manual-ing-chip${checked ? ' on' : ''}`}>
+                      <label
+                        key={item.id}
+                        className={`manual-ing-chip${checked ? ' on' : ''}${reserved ? ' reserved' : ''}`}
+                      >
                         <input
                           type="checkbox"
                           checked={checked}
@@ -746,18 +789,22 @@ export function PlanView({
                         <span>
                           {item.name}
                           {item.isLeftover ? ' · leftover' : ''}
+                          {reserved ? ` · on ${formatDayLabel(reserved.day).weekday}` : ''}
                           <em>{item.quantity}</em>
                         </span>
                       </label>
                     )
                   })}
-                  {freeInventory.length === 0 && (
-                    <p className="stat-line">Kitchen is empty — type extras below if needed.</p>
+                  {inventory.length === 0 && (
+                    <p className="stat-line">Kitchen is empty — add items in Kitchen, or type extras below.</p>
+                  )}
+                  {inventory.length > 0 && manualKitchenItems.length === 0 && (
+                    <p className="stat-line">No kitchen items match “{manualKitchenQuery.trim()}”.</p>
                   )}
                 </div>
-              </label>
+              </div>
               <label className="field" style={{ gridColumn: '1 / -1' }}>
-                Extra ingredients <span className="hint">(optional, comma-separated)</span>
+                Not in kitchen yet <span className="hint">(optional extras)</span>
                 <input
                   value={manualExtra}
                   onChange={(e) => setManualExtra(e.target.value)}
