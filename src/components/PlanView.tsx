@@ -242,8 +242,8 @@ export function PlanView({
         <div>
           <h2>Cook from what you have</h2>
           <p>
-            Browse meal options, open the full recipe page to cook, then assign a day. Refresh adds
-            more ideas; Decline removes one you don’t want. Your week lives on the Calendar tab.
+            Browse meal options, tap Cook for the full recipe, then Assign a day. Add more ideas
+            anytime; Decline removes one you don’t want. Your week lives on Calendar.
           </p>
         </div>
       </div>
@@ -283,11 +283,11 @@ export function PlanView({
           </div>
           <button
             type="button"
-            className="btn btn-primary refresh-btn"
+            className="btn refresh-btn"
             onClick={refreshMore}
             title="Add more meal options without clearing the list"
           >
-            Refresh · add more
+            Add more
           </button>
         </div>
 
@@ -356,8 +356,10 @@ export function PlanView({
                       className="btn btn-ghost decline-btn"
                       onClick={() => declineOption(opt.id)}
                       title="Remove this option from the list"
+                      aria-label="Decline this option"
                     >
-                      Decline
+                      <span aria-hidden="true">✕</span>
+                      <span className="decline-label">Decline</span>
                     </button>
                   </div>
                 </div>
@@ -394,7 +396,7 @@ export function PlanView({
                     ))}
                 </div>
 
-                <div className="form-actions">
+                <div className="option-actions">
                   <a
                     className="btn btn-primary"
                     href={recipeHref(opt.id)}
@@ -405,18 +407,9 @@ export function PlanView({
                       }
                     }}
                   >
-                    Open recipe
+                    Cook
                   </a>
-                  <a
-                    className="btn"
-                    href={recipeHref(opt.id)}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Open cook page in a new tab"
-                  >
-                    New tab
-                  </a>
-                  <button type="button" className="btn btn-ghost" onClick={() => openAssign(opt)}>
+                  <button type="button" className="btn" onClick={() => openAssign(opt)}>
                     Assign
                   </button>
                 </div>
@@ -426,17 +419,17 @@ export function PlanView({
           {visibleOptions.length === 0 && (
             <p className="empty-day">
               {filter === 'all'
-                ? 'No options on the list — hit Refresh · add more, or ask Yaobert for a recipe.'
-                : 'Nothing in this filter — try All, or Refresh · add more.'}
+                ? 'No options on the list — tap Add more, or ask Yaobert for a recipe.'
+                : 'Nothing in this filter — try All, or Add more.'}
             </p>
           )}
         </div>
 
         <div className="refresh-footer">
           <button type="button" className="btn btn-primary refresh-btn" onClick={refreshMore}>
-            Refresh · add more
+            Add more
           </button>
-          <p className="stat-line">Keeps your current list and appends a new batch of ideas.</p>
+          <p className="stat-line">Keeps your list and appends new ideas.</p>
         </div>
 
         <div className="leftover-panel">

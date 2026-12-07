@@ -35,8 +35,8 @@ export function RecipeView({ recipe, onBack, onFavorite, isFavorite, onAssign }:
             </button>
           )}
           {onAssign && (
-            <button type="button" className="btn btn-primary" onClick={onAssign}>
-              Assign to a day
+            <button type="button" className="btn btn-primary assign-desktop" onClick={onAssign}>
+              Assign
             </button>
           )}
         </div>
@@ -149,6 +149,14 @@ export function RecipeView({ recipe, onBack, onFavorite, isFavorite, onAssign }:
             ))}
           </ul>
         </section>
+      )}
+
+      {onAssign && (
+        <div className="recipe-assign-bar">
+          <button type="button" className="btn btn-primary" onClick={onAssign}>
+            Assign to a day
+          </button>
+        </div>
       )}
     </article>
   )

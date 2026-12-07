@@ -1,21 +1,22 @@
 :root {
-  --ink: #2a2218;
-  --ink-soft: #5a4a3a;
-  --muted: #8a735c;
-  --paper: #f6efe4;
-  --sage: #d7e2c8;
-  --sage-deep: #9fb48a;
-  --forest: #3f5c45;
-  --forest-deep: #2a3d30;
-  --honey: #d9853b;
-  --honey-soft: #f0c48a;
-  --paprika: #b5482c;
-  --urgent-bg: #f6e0d4;
-  --week-bg: #e7efc8;
-  --fine-bg: #e5ecdf;
-  --staple-bg: #ebe4d8;
-  --line: rgba(61, 48, 32, 0.16);
-  --shadow: 0 16px 40px rgba(64, 42, 22, 0.1);
+  /* Warm kitchen blue + blush pink (not AI purple) */
+  --ink: #2a2432;
+  --ink-soft: #5a4d5c;
+  --muted: #8a7584;
+  --paper: #faf3f5;
+  --sage: #d7e6f2;
+  --sage-deep: #8fb0cb;
+  --forest: #4a7fa0;
+  --forest-deep: #2f5f82;
+  --honey: #e891a8;
+  --honey-soft: #f6c9d6;
+  --paprika: #c45c7a;
+  --urgent-bg: #f8e0e8;
+  --week-bg: #dceaf5;
+  --fine-bg: #e8f0f6;
+  --staple-bg: #f3e6eb;
+  --line: rgba(55, 40, 55, 0.14);
+  --shadow: 0 16px 40px rgba(55, 40, 70, 0.1);
   --radius: 16px;
   --font-display: 'Fraunces', Georgia, serif;
   --font-body: 'Outfit', system-ui, sans-serif;
@@ -50,10 +51,10 @@ body {
   overflow-x: hidden;
   overscroll-behavior-y: contain;
   background:
-    radial-gradient(ellipse 90% 55% at 0% -5%, rgba(217, 133, 59, 0.2), transparent 50%),
-    radial-gradient(ellipse 70% 50% at 100% 0%, rgba(63, 92, 69, 0.16), transparent 52%),
-    radial-gradient(ellipse 55% 40% at 70% 100%, rgba(240, 196, 138, 0.28), transparent 55%),
-    linear-gradient(168deg, #f7f0e5 0%, #efe6d6 42%, #e7eedc 100%);
+    radial-gradient(ellipse 90% 55% at 0% -5%, rgba(232, 145, 168, 0.28), transparent 52%),
+    radial-gradient(ellipse 70% 50% at 100% 0%, rgba(74, 127, 160, 0.22), transparent 52%),
+    radial-gradient(ellipse 55% 40% at 70% 100%, rgba(246, 201, 214, 0.35), transparent 55%),
+    linear-gradient(168deg, #faf3f5 0%, #f0e8ef 40%, #e4eef6 100%);
   background-attachment: fixed;
   padding:
     env(safe-area-inset-top, 0)
@@ -130,7 +131,7 @@ a {
   height: 0.85rem;
   border-radius: 50%;
   background: var(--honey);
-  box-shadow: 0 0 0 6px rgba(232, 168, 56, 0.2);
+  box-shadow: 0 0 0 6px rgba(232, 145, 168, 0.2);
   animation: pulse-dot 2.8s ease-in-out infinite;
 }
 
@@ -163,12 +164,12 @@ a {
 }
 
 .nav-tabs button:hover {
-  background: rgba(47, 93, 74, 0.08);
+  background: rgba(74, 127, 160, 0.1);
 }
 
 .nav-tabs button.active {
   background: var(--forest-deep);
-  color: #f7f2e8;
+  color: #f7fbff;
   border-color: var(--forest-deep);
 }
 
@@ -198,7 +199,7 @@ a {
 
 .filter-chip {
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.45);
+  background: rgba(232, 240, 247, 0.65);
   padding: 0.5rem 0.85rem;
   min-height: 40px;
   border-radius: 999px;
@@ -211,7 +212,7 @@ a {
 .filter-chip.active {
   background: var(--forest);
   border-color: var(--forest);
-  color: #f7faf6;
+  color: #f7fbff;
 }
 
 .btn {
@@ -219,20 +220,20 @@ a {
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(74, 127, 160, 0.28);
+  background: rgba(232, 240, 247, 0.85);
   padding: 0.65rem 1rem;
   min-height: 44px;
   border-radius: 999px;
   font-weight: 600;
   text-decoration: none;
-  color: inherit;
+  color: var(--ink);
   cursor: pointer;
   transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
 }
 
 .btn:hover {
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(214, 230, 242, 0.95);
 }
 
 .btn:active {
@@ -242,21 +243,21 @@ a {
 .btn-primary {
   background: var(--forest-deep);
   border-color: var(--forest-deep);
-  color: #f7f2e8;
+  color: #f7fbff;
 }
 
 .btn-primary:hover {
-  background: #1f2f24;
+  background: #254d6c;
 }
 
 .btn-accent {
   background: var(--honey);
-  border-color: #c47430;
-  color: #2a1808;
+  border-color: #d97895;
+  color: #3a1824;
 }
 
 .btn-accent:hover {
-  background: #e5984a;
+  background: #f0a4b8;
 }
 
 .btn-ghost {
@@ -373,7 +374,7 @@ a {
 }
 
 .badge-loc {
-  background: rgba(47, 93, 74, 0.1);
+  background: rgba(74, 127, 160, 0.1);
   color: var(--forest);
 }
 
@@ -393,7 +394,7 @@ a {
 }
 
 .inv-actions button:hover {
-  background: rgba(47, 93, 74, 0.1);
+  background: rgba(74, 127, 160, 0.1);
   color: var(--forest-deep);
 }
 
@@ -451,7 +452,7 @@ input:focus,
 select:focus,
 textarea:focus {
   border-color: var(--forest);
-  box-shadow: 0 0 0 3px rgba(47, 93, 74, 0.15);
+  box-shadow: 0 0 0 3px rgba(74, 127, 160, 0.15);
 }
 
 textarea {
@@ -525,7 +526,7 @@ textarea {
   font-size: 0.78rem;
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
-  background: rgba(47, 93, 74, 0.1);
+  background: rgba(74, 127, 160, 0.1);
   color: var(--forest-deep);
 }
 
@@ -598,7 +599,7 @@ textarea {
   gap: 0.4rem;
   padding: 0.4rem 0.7rem;
   border-radius: 999px;
-  background: rgba(47, 93, 74, 0.1);
+  background: rgba(74, 127, 160, 0.1);
   font-size: 0.9rem;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -669,7 +670,7 @@ textarea {
   display: grid;
   gap: 0.35rem;
   padding: 0.65rem 0;
-  border-top: 1px dashed rgba(47, 93, 74, 0.12);
+  border-top: 1px dashed rgba(74, 127, 160, 0.12);
 }
 
 .meal-slot:first-of-type {
@@ -701,8 +702,8 @@ textarea {
   margin-bottom: 1rem;
   padding: 0.75rem 0.9rem;
   border-radius: 14px;
-  background: rgba(63, 92, 69, 0.12);
-  border: 1px solid rgba(63, 92, 69, 0.22);
+  background: rgba(74, 127, 160, 0.12);
+  border: 1px solid rgba(74, 127, 160, 0.22);
   color: var(--forest-deep);
   font-weight: 500;
 }
@@ -752,11 +753,22 @@ textarea {
   padding: 0.35rem 0.7rem;
   font-size: 0.85rem;
   color: var(--paprika);
-  border-color: rgba(181, 72, 44, 0.28);
+  border-color: rgba(196, 92, 122, 0.3);
 }
 
 .decline-btn:hover {
-  background: rgba(181, 72, 44, 0.08);
+  background: rgba(232, 145, 168, 0.15);
+}
+
+.option-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.option-actions .btn-primary {
+  flex: 1 1 8rem;
 }
 
 .refresh-footer {
@@ -769,8 +781,8 @@ textarea {
 }
 
 .refresh-toast {
-  background: rgba(217, 133, 59, 0.12);
-  border-color: rgba(217, 133, 59, 0.28);
+  background: rgba(232, 145, 168, 0.12);
+  border-color: rgba(232, 145, 168, 0.28);
 }
 
 .options-list {
@@ -824,12 +836,12 @@ textarea {
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  background: rgba(63, 92, 69, 0.12);
+  background: rgba(74, 127, 160, 0.12);
   color: var(--forest-deep);
 }
 
 .cook-tag {
-  background: rgba(217, 133, 59, 0.18);
+  background: rgba(232, 145, 168, 0.18);
   color: #7a3f12;
 }
 
@@ -874,8 +886,8 @@ textarea {
   margin-bottom: 0.85rem;
   padding: 0.65rem 0.75rem;
   border-radius: 14px;
-  background: rgba(217, 133, 59, 0.1);
-  border: 1px dashed rgba(217, 133, 59, 0.35);
+  background: rgba(232, 145, 168, 0.1);
+  border: 1px dashed rgba(232, 145, 168, 0.35);
 }
 
 .leftover-panel {
@@ -1066,12 +1078,12 @@ textarea {
 }
 
 .yaobert-yaobert {
-  background: rgba(63, 92, 69, 0.1);
+  background: rgba(74, 127, 160, 0.1);
   justify-self: start;
 }
 
 .yaobert-you {
-  background: rgba(217, 133, 59, 0.16);
+  background: rgba(232, 145, 168, 0.16);
   justify-self: end;
 }
 
@@ -1083,20 +1095,21 @@ textarea {
 
 .yaobert-fab {
   position: fixed;
-  right: max(0.85rem, env(safe-area-inset-right));
-  bottom: calc(4.8rem + env(safe-area-inset-bottom, 0px));
+  /* Thumb zone: lower-right, clear of bottom nav */
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: calc(5.4rem + env(safe-area-inset-bottom, 0px));
   z-index: 45;
-  width: 52px;
-  height: 52px;
-  min-height: 52px;
+  width: 56px;
+  height: 56px;
+  min-height: 56px;
   padding: 0;
-  border: 1px solid rgba(61, 48, 32, 0.14);
-  background: linear-gradient(145deg, #f3d19a, #e8a35a);
-  color: #2a1808;
+  border: 1px solid rgba(74, 127, 160, 0.22);
+  background: linear-gradient(145deg, #f6c9d6, #e891a8);
+  color: #3a1824;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  box-shadow: 0 10px 28px rgba(120, 70, 20, 0.22);
+  box-shadow: 0 10px 28px rgba(74, 127, 160, 0.22);
 }
 
 .yaobert-fab-icon {
@@ -1108,6 +1121,14 @@ textarea {
 @media (min-width: 721px) {
   .yaobert-fab {
     bottom: 1.5rem;
+  }
+
+  .recipe-assign-bar {
+    display: none !important;
+  }
+
+  .recipe-page-actions .assign-desktop {
+    display: inline-flex;
   }
 }
 
@@ -1157,12 +1178,87 @@ textarea {
     z-index: 40;
     margin: 0;
     padding: 0.45rem 0.65rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
-    background: rgba(247, 240, 229, 0.94);
+    background: rgba(250, 243, 245, 0.95);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-top: 1px solid var(--line);
-    box-shadow: 0 -8px 28px rgba(64, 42, 22, 0.1);
+    box-shadow: 0 -8px 28px rgba(55, 40, 70, 0.1);
     animation: none;
+  }
+
+  .options-head {
+    align-items: center;
+  }
+
+  .options-head .refresh-btn {
+    min-height: 40px;
+    padding: 0.45rem 0.9rem;
+    font-size: 0.9rem;
+  }
+
+  .option-actions {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+  }
+
+  .option-actions .btn-primary {
+    min-height: 48px;
+    font-size: 1rem;
+  }
+
+  .decline-btn {
+    min-width: 40px;
+    padding: 0.35rem 0.55rem;
+  }
+
+  .decline-btn .decline-label {
+    display: none;
+  }
+
+  .refresh-footer {
+    position: sticky;
+    bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    z-index: 5;
+    background: linear-gradient(180deg, transparent, rgba(250, 243, 245, 0.92) 35%);
+    padding: 1rem 0 0.35rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .recipe-shell {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .recipe-page-top {
+    gap: 0.5rem;
+  }
+
+  .recipe-page-actions .btn-primary {
+    min-height: 44px;
+    padding: 0.55rem 0.85rem;
+  }
+
+  .recipe-assign-bar {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 46;
+    padding: 0.65rem 0.9rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
+    background: rgba(250, 243, 245, 0.96);
+    border-top: 1px solid var(--line);
+    backdrop-filter: blur(12px);
+  }
+
+  .recipe-assign-bar .btn {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .recipe-page-actions .assign-desktop {
+    display: none;
   }
 
   .nav-tabs-bottom button {
@@ -1302,11 +1398,11 @@ textarea {
   0%,
   100% {
     transform: scale(1);
-    box-shadow: 0 0 0 6px rgba(232, 168, 56, 0.2);
+    box-shadow: 0 0 0 6px rgba(232, 145, 168, 0.2);
   }
   50% {
     transform: scale(1.08);
-    box-shadow: 0 0 0 10px rgba(232, 168, 56, 0.1);
+    box-shadow: 0 0 0 10px rgba(232, 145, 168, 0.1);
   }
 }
 
@@ -1332,8 +1428,33 @@ textarea {
   top: 0;
   z-index: 5;
   padding: 0.65rem 0;
-  background: linear-gradient(180deg, rgba(247, 240, 229, 0.96), rgba(247, 240, 229, 0.88));
+  background: linear-gradient(180deg, rgba(250, 243, 245, 0.98), rgba(250, 243, 245, 0.9));
   backdrop-filter: blur(8px);
+}
+
+/* No chalky white buttons on the recipe page */
+.recipe-page .btn {
+  background: rgba(214, 230, 242, 0.9);
+  border-color: rgba(74, 127, 160, 0.32);
+  color: var(--ink);
+}
+
+.recipe-page .btn:hover {
+  background: rgba(196, 220, 236, 0.95);
+}
+
+.recipe-page .btn-primary {
+  background: var(--forest-deep);
+  border-color: var(--forest-deep);
+  color: #f7fbff;
+}
+
+.recipe-page .btn-ghost {
+  background: transparent;
+}
+
+.recipe-assign-bar {
+  display: none;
 }
 
 .recipe-page-actions {
@@ -1453,7 +1574,7 @@ textarea {
   padding: 1rem 1rem 1.05rem;
   border-radius: 16px;
   background: rgba(255, 252, 246, 0.72);
-  border: 1px solid rgba(63, 92, 69, 0.14);
+  border: 1px solid rgba(74, 127, 160, 0.14);
 }
 
 .cook-step-head {
@@ -1470,7 +1591,7 @@ textarea {
   height: 1.75rem;
   border-radius: 50%;
   background: var(--forest-deep);
-  color: #f7f2e8;
+  color: #f7fbff;
   font-weight: 700;
   font-size: 0.85rem;
 }
@@ -1501,11 +1622,11 @@ textarea {
 }
 
 .cook-aside.why {
-  background: rgba(63, 92, 69, 0.08);
+  background: rgba(74, 127, 160, 0.08);
 }
 
 .cook-aside.tip {
-  background: rgba(217, 133, 59, 0.12);
+  background: rgba(232, 145, 168, 0.12);
 }
 
 .cook-aside.doneness {

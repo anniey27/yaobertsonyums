@@ -184,7 +184,7 @@ export function CalendarView({
                           className="btn btn-primary"
                           onClick={() => onOpenRecipe?.(meal.recipeId!)}
                         >
-                          Open recipe
+                          Cook
                         </button>
                       )}
                       <button type="button" className="btn" onClick={() => setEditing(meal)}>
