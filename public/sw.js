@@ -1,7 +1,10 @@
 /* Light offline shell for Add to Home Screen / PWA. */
-const CACHE = 'yums-shell-v1'
+const CACHE = 'yums-shell-v2'
 
-const PRECACHE = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg']
+// Relative to this script, so the shell works under a subpath (GitHub Pages: /yaobertsonyums/).
+// One 404 here makes cache.addAll reject and the worker never installs.
+const SHELL = './index.html'
+const PRECACHE = ['./', SHELL, './manifest.webmanifest', './favicon.svg']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -30,10 +33,10 @@ self.addEventListener('fetch', (event) => {
       fetch(req)
         .then((res) => {
           const copy = res.clone()
-          caches.open(CACHE).then((cache) => cache.put('/index.html', copy))
+          caches.open(CACHE).then((cache) => cache.put(SHELL, copy))
           return res
         })
-        .catch(() => caches.match('/index.html')),
+        .catch(() => caches.match(SHELL)),
     )
     return
   }

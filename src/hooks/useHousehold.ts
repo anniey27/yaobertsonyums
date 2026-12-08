@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createSeedState } from '../data/seed'
 import { mondayOf } from '../lib/dates'
 import type { SyncConflict } from '../lib/merge'
-import { mergeHousehold, toPayloadFromState } from '../lib/merge'
-import { normalizeMeal, restoreConsumedItems } from '../lib/meals'
+import {
+  hasUnsyncedChanges,
+  mergeHousehold,
+  payloadFingerprint,
+  toPayloadFromState,
+} from '../lib/merge'
+import { normalizeMeal, placeMealInPlan, restoreConsumedItems } from '../lib/meals'
 import { clearSession, loadSession, saveSession, type Session } from '../lib/session'
 import { loadState, resetToSeed, saveState } from '../lib/storage'
-import { householdExists, pullHousehold, pushHousehold } from '../lib/sync'
+import { pullHousehold, pushHousehold, type SyncPayload } from '../lib/sync'
 import { loadSyncBase, saveSyncBase } from '../lib/syncBase'
 import type {
   AppState,
@@ -31,304 +35,264 @@ function nowIso(): string {
 
 export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'error' | 'offline'
 
+/** Wait this long after the last edit before pushing. */
+const PUSH_DEBOUNCE_MS = 900
+const POLL_MS = 20_000
+
 export function useHousehold() {
   const [state, setState] = useState<AppState>(() => loadState())
   const [session, setSession] = useState<Session | null>(() => loadSession())
-  const [ready, setReady] = useState(false)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
   const [conflicts, setConflicts] = useState<SyncConflict[]>([])
-  const skipNextPush = useRef(false)
-  const pushTimer = useRef<number | null>(null)
-  const bootDone = useRef(false)
-  const pushing = useRef(false)
+
+  // The refs are the source of truth for sync code that resumes after a network await.
+  // commit() updates stateRef synchronously, so a merge always builds on the newest edits
+  // instead of a snapshot taken before the request went out.
   const stateRef = useRef(state)
   const sessionRef = useRef(session)
+  /** The server payload as of this phone's last pull or push — the 3-way merge base. */
+  const baseRef = useRef<SyncPayload | null>(loadSyncBase())
+  const bootDone = useRef(false)
+  const syncing = useRef(false)
+  const syncAgain = useRef(false)
 
   useEffect(() => {
-    stateRef.current = state
+    saveState(state)
   }, [state])
 
-  useEffect(() => {
-    sessionRef.current = session
-  }, [session])
-
-  useEffect(() => {
-    setReady(true)
+  const commit = useCallback((next: AppState | ((prev: AppState) => AppState)) => {
+    const value = typeof next === 'function' ? next(stateRef.current) : next
+    if (value === stateRef.current) return
+    stateRef.current = value
+    setState(value)
   }, [])
 
-  useEffect(() => {
-    if (!ready) return
-    saveState(state)
-  }, [state, ready])
+  const setBase = useCallback((payload: SyncPayload) => {
+    baseRef.current = payload
+    saveSyncBase(payload)
+  }, [])
 
-  const applyRemoteMerge = useCallback((remotePayload: Parameters<typeof mergeHousehold>[1], remoteBy?: PersonId) => {
-    const base = loadSyncBase()
-    const localBy = sessionRef.current?.person
-    const merged = mergeHousehold(stateRef.current, remotePayload, base, localBy, remoteBy)
-    skipNextPush.current = true
-    setState(merged.state)
-    saveSyncBase(merged.basePayload)
-    if (merged.conflicts.length) {
-      setConflicts((prev) => {
-        const byId = new Map(prev.map((c) => [c.id, c]))
-        for (const c of merged.conflicts) byId.set(c.id, c)
-        return [...byId.values()]
-      })
+  const addConflicts = useCallback((found: SyncConflict[]) => {
+    if (!found.length) return
+    setConflicts((prev) => {
+      const byId = new Map(prev.map((c) => [c.id, c]))
+      for (const c of found) byId.set(c.id, c)
+      return [...byId.values()]
+    })
+  }, [])
+
+  /** One round: pull → merge into the latest local state → push if this phone has unsynced edits. */
+  const syncOnce = useCallback(async () => {
+    // A failed pull throws here, so we never push blind over the other phone's changes.
+    const remote = await pullHousehold()
+    if (remote) {
+      const before = stateRef.current
+      const merged = mergeHousehold(
+        before,
+        remote.payload,
+        baseRef.current,
+        sessionRef.current?.person,
+        remote.envelope.updatedBy,
+      )
+      // Most polls bring nothing new; skip the re-render (and localStorage write) when so.
+      if (
+        payloadFingerprint(toPayloadFromState(merged.state)) !==
+        payloadFingerprint(toPayloadFromState(before))
+      ) {
+        commit(merged.state)
+      }
+      setBase(merged.basePayload)
+      addConflicts(merged.conflicts)
+      setLastSyncedAt(remote.envelope.updatedAt)
     }
-    return merged
-  }, [])
 
-  const pullNow = useCallback(
-    async (reason: string) => {
-      setSyncStatus('syncing')
-      setSyncError(null)
-      try {
-        const remote = await pullHousehold()
-        if (remote) {
-          applyRemoteMerge(remote.payload, remote.envelope.updatedBy)
-          setLastSyncedAt(remote.envelope.updatedAt)
-        } else if (reason === 'ensure' || reason === 'boot') {
-          const person = sessionRef.current?.person ?? 'annie'
-          const envelope = await pushHousehold(stateRef.current, person)
-          saveSyncBase(toPayloadFromState(stateRef.current))
-          setLastSyncedAt(envelope.updatedAt)
-        }
-        setSyncStatus('ok')
-        return remote
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Sync failed'
-        setSyncError(msg)
-        setSyncStatus(navigator.onLine === false ? 'offline' : 'error')
-        throw err
-      }
-    },
-    [applyRemoteMerge],
-  )
+    // Nothing in the cloud yet: seed it from this phone, even before anyone is picked.
+    const person = sessionRef.current?.person ?? (remote ? undefined : 'annie')
+    if (!person) return
+    const base = baseRef.current
+    if (remote && base && !hasUnsyncedChanges(stateRef.current, base)) return
 
-  /** Pull → 3-way merge → push, so we don't clobber the other phone. */
-  const pushNow = useCallback(
-    async (person: PersonId, snapshot?: AppState) => {
-      if (pushing.current) return
-      pushing.current = true
-      setSyncStatus('syncing')
-      setSyncError(null)
-      try {
-        let working = snapshot ?? stateRef.current
-        try {
-          const remote = await pullHousehold()
-          if (remote) {
-            const merged = mergeHousehold(
-              working,
-              remote.payload,
-              loadSyncBase(),
-              person,
-              remote.envelope.updatedBy,
-            )
-            working = merged.state
-            skipNextPush.current = true
-            setState(merged.state)
-            if (merged.conflicts.length) {
-              setConflicts((prev) => {
-                const byId = new Map(prev.map((c) => [c.id, c]))
-                for (const c of merged.conflicts) byId.set(c.id, c)
-                return [...byId.values()]
-              })
-            }
-            saveSyncBase(merged.basePayload)
-          }
-        } catch {
-          /* push local anyway if pull fails */
-        }
-        const envelope = await pushHousehold(working, person)
-        saveSyncBase(toPayloadFromState(working))
-        setLastSyncedAt(envelope.updatedAt)
-        setSyncStatus('ok')
-        return envelope
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Sync failed'
-        setSyncError(msg)
-        setSyncStatus(navigator.onLine === false ? 'offline' : 'error')
-        throw err
-      } finally {
-        pushing.current = false
-      }
-    },
-    [],
-  )
+    const pushed = await pushHousehold(stateRef.current, person)
+    setBase(pushed.payload)
+    setLastSyncedAt(pushed.envelope.updatedAt)
+  }, [commit, setBase, addConflicts])
 
-  const choosePerson = useCallback(
-    async (person: PersonId) => {
-      const next: Session = { person }
-      saveSession(next)
-      setSession(next)
-      const exists = await householdExists()
-      if (exists) {
-        await pullNow('boot')
-      } else {
-        await pushNow(person, stateRef.current)
-      }
-      setState((prev) => ({
-        ...prev,
-        lastEditedBy: person,
-        lastEditedAt: nowIso(),
-      }))
-    },
-    [pullNow, pushNow],
-  )
+  /**
+   * Run sync rounds one at a time. A request that arrives mid-round queues one more round, so an
+   * edit made while a request is in flight still goes out.
+   */
+  const sync = useCallback(async () => {
+    if (syncing.current) {
+      syncAgain.current = true
+      return
+    }
+    syncing.current = true
+    setSyncStatus('syncing')
+    setSyncError(null)
+    try {
+      do {
+        syncAgain.current = false
+        await syncOnce()
+      } while (syncAgain.current)
+      setSyncStatus('ok')
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Sync failed')
+      setSyncStatus(navigator.onLine === false ? 'offline' : 'error')
+    } finally {
+      syncing.current = false
+    }
+  }, [syncOnce])
 
   const setPerson = useCallback((person: PersonId) => {
     const next = { person }
     saveSession(next)
+    sessionRef.current = next
     setSession(next)
   }, [])
 
+  const choosePerson = useCallback(
+    async (person: PersonId) => {
+      setPerson(person)
+      await sync()
+    },
+    [setPerson, sync],
+  )
+
   const clearPerson = useCallback(() => {
     clearSession()
+    sessionRef.current = null
     setSession(null)
   }, [])
 
   const dismissConflicts = useCallback(() => setConflicts([]), [])
 
-  const takeRemoteConflict = useCallback((conflict: SyncConflict) => {
-    setState((prev) => {
-      const next = { ...prev }
-      const apply = <T extends { id: string }>(list: T[], patch: (item: T) => T): T[] =>
-        list.map((item) => (item.id === conflict.itemId ? patch(item) : item))
+  const takeRemoteConflict = useCallback(
+    (conflict: SyncConflict) => {
+      commit((prev) => {
+        const next = { ...prev }
+        const apply = <T extends { id: string }>(list: T[], patch: (item: T) => T): T[] =>
+          list.map((item) => (item.id === conflict.itemId ? patch(item) : item))
 
-      switch (conflict.collection) {
-        case 'inventory':
-          next.inventory = apply(prev.inventory, (item) => ({
-            ...item,
-            [conflict.field]: conflict.remoteValue,
-            updatedBy: conflict.remoteBy,
-            updatedAt: nowIso(),
-          })) as InventoryItem[]
-          break
-        case 'leftovers':
-          next.leftovers = apply(prev.leftovers, (item) => ({
-            ...item,
-            [conflict.field]: conflict.remoteValue,
-            updatedBy: conflict.remoteBy,
-            updatedAt: nowIso(),
-          })) as LeftoverLog[]
-          break
-        case 'weekPlan':
-          next.weekPlan = apply(prev.weekPlan, (item) => ({
-            ...item,
-            [conflict.field]:
-              conflict.field === 'usesItemIds' || conflict.field === 'needsShopping' || conflict.field === 'steps'
-                ? JSON.parse(conflict.remoteValue || '[]')
-                : conflict.remoteValue,
-            updatedBy: conflict.remoteBy,
-            updatedAt: nowIso(),
-          })) as PlannedMeal[]
-          break
-        case 'staples':
-          next.staples = apply(prev.staples, (item) => ({
-            ...item,
-            [conflict.field]: conflict.remoteValue,
-            updatedBy: conflict.remoteBy,
-            updatedAt: nowIso(),
-          })) as Staple[]
-          break
-        case 'equipment':
-          next.equipment = apply(prev.equipment, (item) => ({
-            ...item,
-            [conflict.field]: conflict.remoteValue,
-            updatedBy: conflict.remoteBy,
-            updatedAt: nowIso(),
-          })) as EquipmentItem[]
-          break
-        case 'weekStart':
-          next.weekStart = conflict.remoteValue
-          break
-        case 'preferences': {
-          if (conflict.itemId === 'annie' || conflict.itemId === 'drew') {
-            next.preferences = {
-              ...prev.preferences,
-              [conflict.itemId]: {
-                ...prev.preferences[conflict.itemId as 'annie' | 'drew'],
-                [conflict.field]: conflict.remoteValue,
-              },
-            }
-          } else {
-            next.preferences = {
-              ...prev.preferences,
+        switch (conflict.collection) {
+          case 'inventory':
+            next.inventory = apply(prev.inventory, (item) => ({
+              ...item,
               [conflict.field]: conflict.remoteValue,
+              updatedBy: conflict.remoteBy,
+              updatedAt: nowIso(),
+            })) as InventoryItem[]
+            break
+          case 'leftovers':
+            next.leftovers = apply(prev.leftovers, (item) => ({
+              ...item,
+              [conflict.field]: conflict.remoteValue,
+              updatedBy: conflict.remoteBy,
+              updatedAt: nowIso(),
+            })) as LeftoverLog[]
+            break
+          case 'weekPlan':
+            next.weekPlan = apply(prev.weekPlan, (item) => ({
+              ...item,
+              [conflict.field]:
+                conflict.field === 'usesItemIds' || conflict.field === 'needsShopping' || conflict.field === 'steps'
+                  ? JSON.parse(conflict.remoteValue || '[]')
+                  : conflict.remoteValue,
+              updatedBy: conflict.remoteBy,
+              updatedAt: nowIso(),
+            })) as PlannedMeal[]
+            break
+          case 'staples':
+            next.staples = apply(prev.staples, (item) => ({
+              ...item,
+              [conflict.field]: conflict.remoteValue,
+              updatedBy: conflict.remoteBy,
+              updatedAt: nowIso(),
+            })) as Staple[]
+            break
+          case 'equipment':
+            next.equipment = apply(prev.equipment, (item) => ({
+              ...item,
+              [conflict.field]: conflict.remoteValue,
+              updatedBy: conflict.remoteBy,
+              updatedAt: nowIso(),
+            })) as EquipmentItem[]
+            break
+          case 'preferences': {
+            if (conflict.itemId === 'annie' || conflict.itemId === 'drew') {
+              next.preferences = {
+                ...prev.preferences,
+                [conflict.itemId]: {
+                  ...prev.preferences[conflict.itemId as 'annie' | 'drew'],
+                  [conflict.field]: conflict.remoteValue,
+                },
+              }
+            } else {
+              next.preferences = {
+                ...prev.preferences,
+                [conflict.field]: conflict.remoteValue,
+              }
             }
+            break
           }
-          break
+          default:
+            break
         }
-        default:
-          break
-      }
-      next.lastEditedBy = sessionRef.current?.person
-      next.lastEditedAt = nowIso()
-      return next
-    })
-    setConflicts((prev) => prev.filter((c) => c.id !== conflict.id))
-  }, [])
+        next.lastEditedBy = sessionRef.current?.person
+        next.lastEditedAt = nowIso()
+        return next
+      })
+      setConflicts((prev) => prev.filter((c) => c.id !== conflict.id))
+    },
+    [commit],
+  )
 
+  // First sync on launch, then poll while visible and sync on focus / when the app is hidden
+  // (hiding flushes pending edits before the phone suspends the page).
   useEffect(() => {
-    if (!ready) return
-    let cancelled = false
-
-    ;(async () => {
-      try {
-        if (!bootDone.current) {
-          bootDone.current = true
-          await pullNow(sessionRef.current ? 'boot' : 'ensure')
-        }
-      } catch {
-        /* keep local */
-      }
-    })()
-
+    if (!bootDone.current) {
+      bootDone.current = true
+      void sync()
+    }
     if (!session) return
 
     const poll = window.setInterval(() => {
-      if (cancelled || document.visibilityState === 'hidden') return
-      pullNow('poll').catch(() => undefined)
-    }, 20_000)
+      if (document.visibilityState === 'hidden') return
+      void sync()
+    }, POLL_MS)
 
     const onFocus = () => {
-      pullNow('focus').catch(() => undefined)
+      void sync()
     }
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onFocus)
 
     return () => {
-      cancelled = true
       window.clearInterval(poll)
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
     }
-  }, [ready, session, pullNow])
+  }, [session, sync])
 
+  // Push shortly after local edits. "Unsynced" is measured against the server base, so a merge
+  // that only pulled in the other phone's changes doesn't trigger a push, and an edit that a pull
+  // landed on top of still does.
   useEffect(() => {
-    if (!ready || !session) return
-    if (skipNextPush.current) {
-      skipNextPush.current = false
-      return
-    }
-    if (pushTimer.current) window.clearTimeout(pushTimer.current)
-    pushTimer.current = window.setTimeout(() => {
-      const s = sessionRef.current
-      if (!s) return
-      pushNow(s.person).catch(() => undefined)
-    }, 900)
-    return () => {
-      if (pushTimer.current) window.clearTimeout(pushTimer.current)
-    }
-  }, [state, ready, session, pushNow])
+    if (!session) return
+    const base = baseRef.current
+    if (!base || !hasUnsyncedChanges(state, base)) return
+    const timer = window.setTimeout(() => {
+      void sync()
+    }, PUSH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [state, session, sync])
 
   function update(partial: Partial<AppState> | ((prev: AppState) => AppState)) {
-    setState((prev) => {
+    commit((prev) => {
       const person = sessionRef.current?.person
       const next = typeof partial === 'function' ? partial(prev) : { ...prev, ...partial }
-      if (!person) return next
+      if (!person || next === prev) return next
       return {
         ...next,
         lastEditedBy: person,
@@ -499,44 +463,10 @@ export function useHousehold() {
         assignedBy: meal.assignedBy ?? person,
       }),
     )
-    update((prev) => {
-      const others = prev.weekPlan.filter((m) => m.id !== normalized.id)
-      const replaced = others.filter(
-        (m) =>
-          m.day === normalized.day &&
-          m.mealType === normalized.mealType &&
-          m.forWhom === normalized.forWhom &&
-          m.slotKind === normalized.slotKind,
-      )
-      const filtered = others.filter((m) => !replaced.some((r) => r.id === m.id))
-
-      // Free anything the replaced slot had taken, then apply this meal’s consumption.
-      let inventory = replaced.reduce((inv, old) => restoreConsumedItems(inv, old), prev.inventory)
-      if (normalized.slotKind === 'meal') {
-        const drop = new Set((normalized.consumedItems ?? []).map((i) => i.id))
-        inventory = inventory.filter((i) => !drop.has(i.id))
-        const partial = new Set(normalized.partialItemIds ?? [])
-        if (partial.size) {
-          inventory = inventory.map((i) => {
-            if (!partial.has(i.id)) return i
-            const tag = '[partial use planned]'
-            if (i.notes?.includes(tag)) return i
-            return { ...i, notes: i.notes ? `${i.notes} ${tag}` : tag }
-          })
-        }
-      }
-
-      return {
-        ...prev,
-        inventory,
-        weekPlan: [...filtered, normalized].sort((a, b) => {
-          const day = a.day.localeCompare(b.day)
-          if (day !== 0) return day
-          if (a.mealType === b.mealType) return a.forWhom.localeCompare(b.forWhom)
-          return a.mealType === 'lunch' ? -1 : 1
-        }),
-      }
-    })
+    update((prev) => ({
+      ...prev,
+      ...placeMealInPlan(prev.inventory, prev.weekPlan, normalized),
+    }))
   }
 
   function clearMeal(id: string) {
@@ -551,48 +481,37 @@ export function useHousehold() {
     })
   }
 
+  // The visible week is this phone's own view: it isn't stamped as a household edit or synced.
   function shiftWeek(deltaWeeks: number) {
-    update((prev) => {
+    commit((prev) => {
       const [y, m, d] = prev.weekStart.split('-').map(Number)
       const date = new Date(y, m - 1, d)
       date.setDate(date.getDate() + deltaWeeks * 7)
-      const weekStart = mondayOf(date)
       // Keep assigned meals — days are absolute ISO dates, so arrowing weeks must not wipe them
-      return { ...prev, weekStart }
+      return { ...prev, weekStart: mondayOf(date) }
     })
   }
 
   /** Snap the visible week to the Monday that contains today. */
   function goToCurrentWeek() {
-    update((prev) => {
+    commit((prev) => {
       const weekStart = mondayOf(new Date())
       if (prev.weekStart === weekStart) return prev
       return { ...prev, weekStart }
     })
   }
 
+  /** Back to seed data. The merge sends it out as ordinary local edits on the next sync. */
   function reset() {
-    skipNextPush.current = true
-    const fresh = resetToSeed()
-    setState(fresh)
-    const s = sessionRef.current
-    if (s) {
-      window.setTimeout(() => {
-        pushNow(s.person, fresh).catch(() => undefined)
-      }, 0)
-    }
+    commit(resetToSeed())
   }
 
   function syncNow() {
-    const s = sessionRef.current
-    pullNow('manual')
-      .then(() => (s ? pushNow(s.person) : undefined))
-      .catch(() => undefined)
+    void sync()
   }
 
   return {
-    state: state ?? createSeedState(),
-    ready,
+    state,
     session,
     syncStatus,
     syncError,

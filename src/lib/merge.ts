@@ -14,7 +14,7 @@ import type { SyncPayload } from './sync'
 
 export type SyncConflict = {
   id: string
-  collection: 'inventory' | 'weekPlan' | 'leftovers' | 'staples' | 'equipment' | 'recipes' | 'preferences' | 'weekStart' | 'favorites'
+  collection: 'inventory' | 'weekPlan' | 'leftovers' | 'staples' | 'equipment' | 'recipes' | 'preferences' | 'favorites'
   itemId: string
   label: string
   field: string
@@ -27,14 +27,33 @@ export type SyncConflict = {
 export type MergeResult = {
   state: AppState
   conflicts: SyncConflict[]
-  /** Merged payload suitable as the new sync base */
+  /**
+   * The new sync base: the server payload this merge took in. Not the merged state — local
+   * edits that haven't been pushed yet must keep looking like local changes on the next merge,
+   * or they get reverted to the server's older value.
+   */
   basePayload: SyncPayload
+}
+
+/** Same data → same JSON, whatever order the object keys were written in. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>
+    return Object.fromEntries(
+      Object.keys(obj)
+        .filter((k) => obj[k] !== undefined)
+        .sort()
+        .map((k) => [k, canonical(obj[k])]),
+    )
+  }
+  return value
 }
 
 function stableString(value: unknown): string {
   if (value === undefined || value === null) return ''
   if (typeof value === 'string') return value
-  return JSON.stringify(value)
+  return JSON.stringify(canonical(value))
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
@@ -325,9 +344,36 @@ export function stateFromPayload(local: AppState, payload: SyncPayload): AppStat
   }
 }
 
+function sortedById<T extends { id: string }>(items: T[] | undefined): T[] {
+  return [...(items ?? [])].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}
+
 /**
- * 3-way merge: base = last successful sync, local = this phone, remote = cloud.
- * Union new items; field-level merge; conflicts keep local + note remote + who.
+ * What the household shares, in a form that ignores list order and key order. Leaves out
+ * lastEditedBy/At (stamped on every push) and weekStart (each phone's own view).
+ */
+export function payloadFingerprint(payload: SyncPayload): string {
+  return stableString({
+    inventory: sortedById(payload.inventory),
+    preferences: payload.preferences,
+    staples: sortedById(payload.staples),
+    equipment: sortedById(payload.equipment),
+    customRecipes: sortedById(payload.customRecipes),
+    favorites: [...(payload.favorites ?? [])].sort(),
+    leftovers: sortedById(payload.leftovers),
+    weekPlan: sortedById(payload.weekPlan),
+    seedVersion: payload.seedVersion,
+  })
+}
+
+/** True when this phone has shared changes the server (as of `base`) doesn't have yet. */
+export function hasUnsyncedChanges(state: AppState, base: SyncPayload): boolean {
+  return payloadFingerprint(toPayloadFromState(state)) !== payloadFingerprint(base)
+}
+
+/**
+ * 3-way merge: base = server payload as of this phone's last sync, local = this phone,
+ * remote = cloud now. Union new items; field-level merge; conflicts keep local + note remote + who.
  */
 export function mergeHousehold(
   local: AppState,
@@ -336,7 +382,22 @@ export function mergeHousehold(
   localBy?: PersonId,
   remoteBy?: PersonId,
 ): MergeResult {
-  const base = basePayload ?? remotePayload
+  if (!basePayload) {
+    // This phone has never synced, so it has no edits of its own yet — only seed data. Join the
+    // household as-is instead of guessing which side changed what.
+    const joined = stateFromPayload(local, remotePayload)
+    return {
+      state: {
+        ...joined,
+        weekStart: local.weekStart,
+        seedVersion: Math.max(local.seedVersion, remotePayload.seedVersion ?? local.seedVersion),
+      },
+      conflicts: [],
+      basePayload: remotePayload,
+    }
+  }
+
+  const base = basePayload
   const remoteState = stateFromPayload(local, remotePayload)
   const conflicts: SyncConflict[] = []
 
@@ -464,24 +525,6 @@ export function mergeHousehold(
 
   const favorites = mergeFavorites(base.favorites ?? [], local.favorites, remoteState.favorites)
 
-  let weekStart = local.weekStart
-  const week = mergeField(base.weekStart, local.weekStart, remoteState.weekStart)
-  if (week.conflict) {
-    conflicts.push({
-      id: 'weekStart:value',
-      collection: 'weekStart',
-      itemId: 'weekStart',
-      label: 'Week start',
-      field: 'weekStart',
-      localValue: local.weekStart,
-      remoteValue: remoteState.weekStart,
-      localBy,
-      remoteBy: remotePayload.lastEditedBy,
-    })
-  } else {
-    weekStart = week.value || local.weekStart
-  }
-
   const lastEditedAt =
     (local.lastEditedAt ?? '') >= (remotePayload.lastEditedAt ?? '')
       ? local.lastEditedAt
@@ -501,7 +544,8 @@ export function mergeHousehold(
     recipes: [...byKey.values()],
     preferences: prefs.preferences,
     favorites,
-    weekStart,
+    // Which week you're looking at is per phone — never taken from the other phone.
+    weekStart: local.weekStart,
     seedVersion: Math.max(local.seedVersion, remotePayload.seedVersion ?? local.seedVersion),
     lastEditedBy,
     lastEditedAt,
@@ -510,6 +554,6 @@ export function mergeHousehold(
   return {
     state,
     conflicts,
-    basePayload: toPayloadFromState(state),
+    basePayload: remotePayload,
   }
 }
