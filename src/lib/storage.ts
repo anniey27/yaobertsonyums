@@ -116,6 +116,15 @@ export function loadState(): AppState {
   }
 }
 
+/** False on a brand-new install (or after site data is cleared). */
+export function hasSavedState(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 export function saveState(state: AppState): void {
   localStorage.setItem(KEY, JSON.stringify(state))
 }

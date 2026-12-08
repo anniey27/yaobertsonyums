@@ -9,7 +9,7 @@ import {
 } from '../lib/merge'
 import { normalizeMeal, placeMealInPlan, restoreConsumedItems } from '../lib/meals'
 import { clearSession, loadSession, saveSession, type Session } from '../lib/session'
-import { loadState, resetToSeed, saveState } from '../lib/storage'
+import { hasSavedState, loadState, resetToSeed, saveState } from '../lib/storage'
 import { pullHousehold, pushHousehold, type SyncPayload } from '../lib/sync'
 import { loadSyncBase, saveSyncBase } from '../lib/syncBase'
 import type {
@@ -39,8 +39,25 @@ export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'error' | 'offline'
 const PUSH_DEBOUNCE_MS = 900
 const POLL_MS = 20_000
 
+/**
+ * Local state plus the sync base. A brand-new phone starts from seed data, so the seed is what it
+ * and the household have in common: saving it as the base right away means edits made before the
+ * first successful sync (say, an offline first launch) merge in instead of being replaced.
+ */
+function loadInitial(): { state: AppState; base: SyncPayload | null } {
+  const freshInstall = !hasSavedState()
+  const state = loadState()
+  let base = loadSyncBase()
+  if (!base && freshInstall) {
+    base = toPayloadFromState(state)
+    saveSyncBase(base)
+  }
+  return { state, base }
+}
+
 export function useHousehold() {
-  const [state, setState] = useState<AppState>(() => loadState())
+  const [initial] = useState(loadInitial)
+  const [state, setState] = useState<AppState>(initial.state)
   const [session, setSession] = useState<Session | null>(() => loadSession())
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
@@ -53,7 +70,7 @@ export function useHousehold() {
   const stateRef = useRef(state)
   const sessionRef = useRef(session)
   /** The server payload as of this phone's last pull or push — the 3-way merge base. */
-  const baseRef = useRef<SyncPayload | null>(loadSyncBase())
+  const baseRef = useRef<SyncPayload | null>(initial.base)
   const bootDone = useRef(false)
   const syncing = useRef(false)
   const syncAgain = useRef(false)

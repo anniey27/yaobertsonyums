@@ -163,6 +163,36 @@ describe('useHousehold sync', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
+  it('keeps edits a brand-new phone makes before its first successful sync', async () => {
+    // Fresh install: no saved state and no sync base. The household has moved on from the seed.
+    localStorage.removeItem('yums-sync-base-v1')
+    const household = createSeedState()
+    household.inventory = [
+      // An id the seed doesn't use, so it's clearly the household's own addition.
+      { id: 'item-mochi', name: 'mochi', location: 'fridge', quantity: '1', urgency: 'fine', addedAt: '2026-12-01' },
+      ...household.inventory,
+    ]
+    household.favorites = ['recipe-pork-broccoli']
+    server = toPayloadFromState(household)
+
+    // Offline on first launch: the boot sync fails, but the app is usable.
+    pull.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const { result } = renderHook(() => useHousehold())
+    await settle()
+    act(() => {
+      result.current.addItem(tofu)
+    })
+    // Back online: switching to the app pulls the household.
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await settle(900)
+
+    expect(names(result.current.state)).toEqual(expect.arrayContaining(['tofu', 'mochi']))
+    expect(result.current.state.favorites).toEqual(['recipe-pork-broccoli'])
+    expect(server.inventory.map((i) => i.name)).toEqual(expect.arrayContaining(['tofu', 'mochi']))
+  })
+
   it('keeps the visible week on this phone', async () => {
     const { result } = renderHook(() => useHousehold())
     await settle()

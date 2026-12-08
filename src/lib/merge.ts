@@ -383,8 +383,9 @@ export function mergeHousehold(
   remoteBy?: PersonId,
 ): MergeResult {
   if (!basePayload) {
-    // This phone has never synced, so it has no edits of its own yet — only seed data. Join the
-    // household as-is instead of guessing which side changed what.
+    // No base at all: an install from before sync existed that has never synced. (New installs
+    // save their seed data as the base, so their early edits merge normally.) There's nothing to
+    // tell which side changed what, so join the household as-is.
     const joined = stateFromPayload(local, remotePayload)
     return {
       state: {
