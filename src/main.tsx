@@ -11,8 +11,10 @@ createRoot(document.getElementById('root')!).render(
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    const swUrl = `${import.meta.env.BASE_URL}sw.js`.replace(/\/{2,}/g, '/')
-    navigator.serviceWorker.register(swUrl).catch(() => {
+    const base = import.meta.env.BASE_URL || '/'
+    const swUrl = `${base}sw.js`.replace(/\/{2,}/g, '/')
+    // Scope must stay under /yaobertsonyums/ on Pages — never the domain root
+    navigator.serviceWorker.register(swUrl, { scope: base }).catch(() => {
       /* offline install optional — ignore failures in local/dev quirks */
     })
   })
