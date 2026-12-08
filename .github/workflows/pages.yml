@@ -24,6 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm test
       - name: Build
         env:
           # Repo name slug for project Pages: https://anniey27.github.io/yaobertsonyums/
