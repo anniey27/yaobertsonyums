@@ -605,6 +605,8 @@ export function normalizeMeal(meal: PlannedMeal): PlannedMeal {
 /** True when the calendar / plan can open a cook page for this slot. */
 export function mealHasCookPage(meal: PlannedMeal): boolean {
   if (meal.slotKind !== 'meal') return false
+  // Leftover reheats: no Cook button — just reheat, no cook page
+  if (isLeftoverReheatMeal(meal)) return false
   return Boolean(meal.recipeId || meal.ideaKey || (meal.steps && meal.steps.length > 0))
 }
 
