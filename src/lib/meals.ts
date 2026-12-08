@@ -183,6 +183,46 @@ export function restoreConsumedItems(
   return [...restored, ...cleaned]
 }
 
+function compareMeals(a: PlannedMeal, b: PlannedMeal): number {
+  const day = a.day.localeCompare(b.day)
+  if (day !== 0) return day
+  if (a.mealType === b.mealType) return a.forWhom.localeCompare(b.forWhom)
+  return a.mealType === 'lunch' ? -1 : 1
+}
+
+/**
+ * Put a meal in the plan. A slot (day + meal type + who it's for) holds one thing, so a new
+ * cook, TBD or dine-out replaces whatever was there and gives its ingredients back to the kitchen.
+ */
+export function placeMealInPlan(
+  inventory: InventoryItem[],
+  weekPlan: PlannedMeal[],
+  meal: PlannedMeal,
+): { inventory: InventoryItem[]; weekPlan: PlannedMeal[] } {
+  const others = weekPlan.filter((m) => m.id !== meal.id)
+  const replaced = others.filter(
+    (m) => m.day === meal.day && m.mealType === meal.mealType && m.forWhom === meal.forWhom,
+  )
+  const kept = others.filter((m) => !replaced.includes(m))
+
+  let nextInventory = replaced.reduce((inv, old) => restoreConsumedItems(inv, old), inventory)
+  if (meal.slotKind === 'meal') {
+    const drop = new Set((meal.consumedItems ?? []).map((i) => i.id))
+    nextInventory = nextInventory.filter((i) => !drop.has(i.id))
+    const partial = new Set(meal.partialItemIds ?? [])
+    if (partial.size) {
+      nextInventory = nextInventory.map((i) => {
+        if (!partial.has(i.id)) return i
+        const tag = '[partial use planned]'
+        if (i.notes?.includes(tag)) return i
+        return { ...i, notes: i.notes ? `${i.notes} ${tag}` : tag }
+      })
+    }
+  }
+
+  return { inventory: nextInventory, weekPlan: [...kept, meal].sort(compareMeals) }
+}
+
 function inventoryNameSet(inventory: InventoryItem[]): string[] {
   return inventory.map((i) => i.name.toLowerCase())
 }

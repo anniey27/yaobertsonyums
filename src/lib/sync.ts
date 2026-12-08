@@ -121,7 +121,11 @@ export async function pullHousehold(): Promise<{ envelope: SyncEnvelope; payload
   return { envelope, payload }
 }
 
-export async function pushHousehold(state: AppState, updatedBy: PersonId): Promise<SyncEnvelope> {
+/** Returns the exact payload uploaded, so the caller can record it as the new sync base. */
+export async function pushHousehold(
+  state: AppState,
+  updatedBy: PersonId,
+): Promise<{ envelope: SyncEnvelope; payload: SyncPayload }> {
   const payload = toSyncPayload({
     ...state,
     lastEditedBy: updatedBy,
@@ -136,10 +140,5 @@ export async function pushHousehold(state: AppState, updatedBy: PersonId): Promi
     const text = await res.text().catch(() => '')
     throw new Error(`Sync push failed (${res.status})${text ? `: ${text}` : ''}`)
   }
-  return envelope
-}
-
-export async function householdExists(): Promise<boolean> {
-  const res = await mantleFetch(HOUSEHOLD_PATH)
-  return res.ok
+  return { envelope, payload }
 }

@@ -1,0 +1,31 @@
+name: Test
+
+# Runs on every pull request so changes get checked before they reach main.
+# (pages.yml also runs the tests, but only after a merge, right before deploying.)
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # Type-checks (tsc -b) and builds with the same base path as the live site.
+      - name: Build
+        env:
+          VITE_BASE: /yaobertsonyums/
+        run: npm run build
