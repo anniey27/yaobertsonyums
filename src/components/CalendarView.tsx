@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDayLabel, toISODate, weekDays } from '../lib/dates'
 import {
+  buildLeftoverReheatRecipe,
   buildManualDinnerRecipe,
   cookLabel,
   ingredientsFromPlannedMeal,
+  isLeftoverReheatMeal,
   makeDineOutSlot,
   makeTbdSlot,
   mealHasCookPage,
@@ -131,6 +133,49 @@ export function CalendarView({
             }
           })
         : recovered
+
+    // Leftover reheat slots keep a reheat cook page (don’t rewrite into a full dinner)
+    if (isLeftoverReheatMeal(editing)) {
+      const leftoverId =
+        (editing.recipeId || editing.ideaKey || '').replace(/^leftover-/, '') ||
+        editing.consumedItems?.[0]?.id ||
+        editing.usesItemIds?.[0] ||
+        editing.id
+      const sourceItem =
+        editing.consumedItems?.find((i) => i.id === leftoverId) ||
+        inventory.find((i) => i.id === leftoverId) ||
+        ({
+          id: leftoverId,
+          name: editing.title.replace(/^reheat:\s*/i, '').trim() || editing.title,
+          quantity: ingredients[0]?.amount || '1 portion',
+          notes: editing.notes,
+          urgency: 'use-soon' as const,
+          leftoverFromMeal: undefined,
+          leftoverFromDay: undefined,
+        })
+      const stable = {
+        ...buildLeftoverReheatRecipe(sourceItem),
+        id: editing.recipeId || `leftover-${leftoverId}`,
+        key: editing.ideaKey || `leftover-${leftoverId}`,
+        title: editing.title.trim().startsWith('Reheat')
+          ? editing.title.trim()
+          : `Reheat: ${editing.title.trim()}`,
+        notes: editing.notes ?? '',
+      }
+      onAddRecipe?.(stable)
+      onSaveMeal({
+        ...editing,
+        title: stable.title,
+        notes: editing.notes ?? '',
+        recipeId: stable.id,
+        ideaKey: stable.key,
+        minutes: stable.minutes,
+        steps: stepLines(stable.steps),
+      })
+      setEditing(null)
+      setEditIngredients('')
+      return
+    }
 
     const recipe = buildManualDinnerRecipe({
       title: editing.title.trim(),

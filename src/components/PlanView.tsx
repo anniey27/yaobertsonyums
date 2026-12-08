@@ -289,6 +289,12 @@ export function PlanView({
       forWhom: assignType === 'dinner' ? 'both' : assignFor,
       cookedBy: assignCook,
     })
+    // Keep leftover reheat cook pages available after the inventory row is consumed
+    if (assigning.source === 'leftover' || assigning.fromLeftover || assigning.id.startsWith('leftover-')) {
+      onAddRecipe?.(assigning)
+    } else if (assigning.source === 'improv' || assigning.source === 'manual') {
+      onAddRecipe?.(assigning)
+    }
     onSaveMeal(meal)
     const label = formatDayLabel(assignDay)
     setJustAssigned(`${assigning.title} → ${label.weekday} ${label.date}`)

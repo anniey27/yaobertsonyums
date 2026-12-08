@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { daysSince, formatDayLabel } from '../lib/dates'
 import { FOOD_TYPE_LABEL, FOOD_TYPES, inferFoodType, type FoodType } from '../lib/foodType'
 import { reservationsByItemId } from '../lib/meals'
@@ -66,9 +66,19 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
   const [query, setQuery] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [formKind, setFormKind] = useState<'add' | 'need' | 'edit'>('add')
   const [form, setForm] = useState(emptyForm)
+  const formRef = useRef<HTMLFormElement>(null)
 
   const reserved = useMemo(() => reservationsByItemId(plan), [plan])
+
+  useEffect(() => {
+    if (!showForm) return
+    const id = window.requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+    return () => window.cancelAnimationFrame(id)
+  }, [showForm, formKind, editingId])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -122,14 +132,16 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
     setUrgencyFilter('all')
   }
 
-  function openAdd(defaults?: Partial<typeof emptyForm>) {
+  function openAdd(defaults?: Partial<typeof emptyForm>, kind: 'add' | 'need' = 'add') {
     setEditingId(null)
+    setFormKind(kind)
     setForm({ ...emptyForm, ...defaults })
     setShowForm(true)
   }
 
   function openEdit(item: InventoryItem) {
     setEditingId(item.id)
+    setFormKind('edit')
     setForm({
       name: item.name,
       location: item.location,
@@ -154,6 +166,7 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
     else onAdd(payload)
     setShowForm(false)
     setEditingId(null)
+    setFormKind('add')
     setForm(emptyForm)
   }
 
@@ -230,12 +243,15 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
             type="button"
             className="btn btn-need"
             onClick={() =>
-              openAdd({ location: 'to-shop', quantity: 'need', urgency: 'use-soon', notes: 'Need to buy' })
+              openAdd(
+                { location: 'to-shop', quantity: 'need', urgency: 'use-soon', notes: 'Need to buy' },
+                'need',
+              )
             }
           >
             Need item
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => openAdd()}>
+          <button type="button" className="btn btn-primary" onClick={() => openAdd(undefined, 'add')}>
             Add item
           </button>
         </div>
@@ -308,8 +324,10 @@ export function InventoryView({ items, plan = [], onAdd, onEdit, onRemove }: Pro
       </div>
 
       {showForm && (
-        <form className="form-sheet" onSubmit={submit}>
-          <h3>{editingId ? 'Edit item' : 'Add to inventory'}</h3>
+        <form ref={formRef} className="form-sheet kitchen-form-sheet" onSubmit={submit}>
+          <h3>
+            {editingId ? 'Edit item' : formKind === 'need' ? 'Need to buy' : 'Add to inventory'}
+          </h3>
           <div className="form-grid">
             <label className="field" style={{ gridColumn: '1 / -1' }}>
               Name

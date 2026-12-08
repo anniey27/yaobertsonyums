@@ -10,6 +10,7 @@ import { YaobertChat } from './components/YaobertChat'
 import { useHousehold } from './hooks/useHousehold'
 import {
   allRecipes,
+  buildLeftoverReheatRecipe,
   enrichCookRecipe,
   isThinCookRecipe,
   recipeFromPlannedMeal,
@@ -97,41 +98,28 @@ export default function App() {
     )
     const fromLibrary = library.find((r) => r.id === recipeId || r.key === recipeId)
     if (fromLibrary) {
+      if (fromLibrary.source === 'leftover' || fromLibrary.id.startsWith('leftover-')) {
+        return normalizeRecipe(fromLibrary)
+      }
       return normalizeRecipe(enrichCookRecipe(fromLibrary, linkedMeal, state.inventory))
     }
     if (recipeId.startsWith('leftover-')) {
       const invId = recipeId.replace(/^leftover-/, '')
-      const item = state.inventory.find((i) => i.id === invId)
+      // Item may already be consumed from kitchen when the leftover was assigned
+      const item =
+        state.inventory.find((i) => i.id === invId) ||
+        linkedMeal?.consumedItems?.find((i) => i.id === invId) ||
+        (linkedMeal
+          ? {
+              id: invId,
+              name: linkedMeal.title.replace(/^reheat:\s*/i, ''),
+              quantity: '1 portion',
+              notes: linkedMeal.notes,
+              urgency: 'use-soon' as const,
+            }
+          : null)
       if (!item) return null
-      return normalizeRecipe({
-        id: recipeId,
-        key: recipeId,
-        title: `Reheat: ${item.name}`,
-        notes: item.notes || '',
-        intro: `Reheat ${item.name} until hot through.`,
-        servings: item.quantity || '1–2',
-        equipment: [
-          { name: 'Microwave dish or skillet', purpose: 'Reheat' },
-          { name: 'Lid', purpose: 'Trap steam' },
-        ],
-        ingredients: [{ name: item.name, amount: item.quantity || '1 portion', inventoryId: item.id }],
-        steps: [
-          { instruction: 'Pull from the fridge.', minutes: 1 },
-          {
-            instruction: 'Splash of water if dry. Reheat covered until steaming, stir once.',
-            minutes: 4,
-            doneness: 'Hot through (165°F if meat).',
-          },
-          { instruction: 'Plate. Heat on the side for Drew only if wanted.', minutes: 1 },
-        ],
-        serve: 'Hot plate or lunchbox.',
-        variations: ['Crisp in a skillet.'],
-        minutes: 8,
-        priority: 70,
-        heat: 'none' as const,
-        style: 'easy' as const,
-        source: 'leftover',
-      })
+      return normalizeRecipe(buildLeftoverReheatRecipe(item))
     }
     if (linkedMeal && linkedMeal.slotKind === 'meal') {
       return normalizeRecipe(recipeFromPlannedMeal(linkedMeal, state.inventory))

@@ -268,57 +268,66 @@ export function scoreRecipe(
   }
 }
 
+/** Reheat cook page for a leftover inventory row (works even after assign consumes it). */
+export function buildLeftoverReheatRecipe(
+  item: Pick<
+    InventoryItem,
+    'id' | 'name' | 'quantity' | 'notes' | 'urgency' | 'leftoverFromMeal' | 'leftoverFromDay'
+  >,
+): Recipe {
+  return {
+    id: `leftover-${item.id}`,
+    key: `leftover-${item.id}`,
+    title: `Reheat: ${item.name}`,
+    notes: item.leftoverFromMeal
+      ? `From ${item.leftoverFromMeal}${item.leftoverFromDay ? ` (${item.leftoverFromDay.slice(5)})` : ''}`
+      : item.notes || '',
+    intro: `Reheat ${item.name} until hot through.`,
+    servings: item.quantity || '1–2',
+    onePot: true,
+    equipment: [
+      { name: 'Microwave dish or skillet', purpose: 'Even reheat' },
+      { name: 'Lid or plate cover', purpose: 'Trap steam' },
+    ],
+    ingredients: [{ name: item.name, amount: item.quantity || '1 portion', inventoryId: item.id }],
+    steps: [
+      {
+        instruction: `Pull ${item.name} from the fridge. Transfer to a microwave-safe dish or skillet.`,
+        minutes: 1,
+      },
+      {
+        instruction: 'If dry, splash water or stock. Cover loosely.',
+        minutes: 1,
+        tip: 'Steam keeps leftovers from drying out.',
+      },
+      {
+        instruction:
+          'Reheat in bursts (microwave 45–60s, stir, repeat) or warm in a pan over medium, stirring.',
+        minutes: 4,
+        doneness: 'Steaming hot throughout — 165°F if checking.',
+      },
+      {
+        instruction: 'Taste and plate. Chili on the side only if Drew wants it.',
+        minutes: 1,
+      },
+    ],
+    serve: 'Hot plate or lunchbox.',
+    variations: ['Crisp in a skillet.', 'Quesadilla with cheese for Drew.'],
+    minutes: 8,
+    priority: item.urgency === 'use-soon' ? 96 : 70,
+    heat: 'none',
+    style: 'easy',
+    mealType: 'lunch',
+    source: 'leftover',
+  }
+}
+
 /** Leftover inventory rows become quick cook options. */
 function leftoverOptions(inventory: InventoryItem[]): RankedMealOption[] {
   return inventory
     .filter((i) => i.isLeftover || /leftover/i.test(i.name))
     .map((item) => {
-      const recipe: Recipe = {
-        id: `leftover-${item.id}`,
-        key: `leftover-${item.id}`,
-        title: `Reheat: ${item.name}`,
-        notes: item.leftoverFromMeal
-          ? `Leftover from ${item.leftoverFromMeal}${item.leftoverFromDay ? ` (${item.leftoverFromDay.slice(5)})` : ''}.`
-          : item.notes || 'Logged leftover — easy lunch or lazy dinner.',
-        intro: item.leftoverFromMeal
-          ? `This is ${item.name} left from ${item.leftoverFromMeal}. Reheat until properly hot — leftovers deserve a real plate, not a cold fridge bite.`
-          : `Logged leftover: ${item.name}. Reheat carefully so it’s hot all the way through, then eat as lunch or a lazy dinner.`,
-        servings: item.quantity || '1–2',
-        onePot: true,
-        equipment: [
-          { name: 'Microwave-safe dish or skillet', purpose: 'Even reheat without drying out' },
-          { name: 'Lid or plate cover', purpose: 'Trap steam so food stays moist' },
-        ],
-        ingredients: [{ name: item.name, amount: item.quantity || '1 portion', inventoryId: item.id }],
-        steps: [
-          {
-            instruction: 'Pull the leftover from the fridge and transfer to a microwave-safe dish or skillet.',
-            minutes: 1,
-          },
-          {
-            instruction: 'If it looks dry, add a tiny splash of water or stock. Cover loosely.',
-            minutes: 1,
-            why: 'Steam brings leftovers back to life instead of turning them into jerky.',
-          },
-          {
-            instruction: 'Reheat in bursts (microwave 45–60s, stir, repeat) or warm in a pan over medium, stirring.',
-            minutes: 4,
-            doneness: 'Steaming hot throughout — 165°F if you’re checking.',
-          },
-          {
-            instruction: 'Taste. Eat as lunch or easy dinner. Keep any chili on the side if Annie’s sharing.',
-            minutes: 1,
-          },
-        ],
-        serve: 'Hot plate or packed lunch.',
-        variations: ['Crisp in a skillet for better texture.', 'Fold into a quesadilla with cheese for Drew.'],
-        minutes: 8,
-        priority: item.urgency === 'use-soon' ? 96 : 70,
-        heat: 'none',
-        style: 'easy',
-        mealType: 'lunch',
-        source: 'leftover',
-      }
+      const recipe = buildLeftoverReheatRecipe(item)
       return {
         ...recipe,
         score: item.urgency === 'use-soon' ? 110 : 75,
@@ -330,6 +339,11 @@ function leftoverOptions(inventory: InventoryItem[]): RankedMealOption[] {
         fromLeftover: true,
       }
     })
+}
+
+export function isLeftoverReheatMeal(meal: PlannedMeal): boolean {
+  const id = meal.recipeId || meal.ideaKey || ''
+  return id.startsWith('leftover-') || /^reheat:/i.test(meal.title)
 }
 
 export const OPTIONS_BATCH = 6
