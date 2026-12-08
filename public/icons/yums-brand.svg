@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Yums header brand mark for PWA / home-screen icon -->
+  <rect width="512" height="512" rx="112" fill="#faf3f5"/>
+  <defs>
+    <linearGradient id="bg" x1="48" y1="24" x2="464" y2="488" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff8f4"/>
+      <stop offset="1" stop-color="#f6c9d6" stop-opacity="0.5"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="96" fill="url(#bg)"/>
+  <text
+    x="236"
+    y="292"
+    text-anchor="middle"
+    font-family="DejaVu Serif, Georgia, Times New Roman, serif"
+    font-size="168"
+    font-weight="700"
+    fill="#2f5f82"
+  >Yums</text>
+  <!-- brand-dot (matches header .brand-dot) -->
+  <circle cx="420" cy="168" r="36" fill="#e891a8"/>
+  <circle cx="420" cy="168" r="58" fill="#e891a8" opacity="0.22"/>
+</svg>

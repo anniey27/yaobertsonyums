@@ -1,19 +1,31 @@
-/* Light offline shell for Add to Home Screen / PWA. */
-const CACHE = 'yums-shell-v1'
-
-const PRECACHE = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg']
+/* Light offline shell for Add to Home Screen / PWA — scoped to this app path only. */
+const CACHE = 'yums-shell-v3'
 
 self.addEventListener('install', (event) => {
+  const base = self.registration.scope
+  const PRECACHE = [
+    base,
+    `${base}index.html`,
+    `${base}manifest.webmanifest`,
+    `${base}favicon.svg`,
+    `${base}icons/icon-192.png`,
+    `${base}icons/icon-512.png`,
+  ]
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()),
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(PRECACHE))
+      .then(() => self.skipWaiting())
+      .catch(() => self.skipWaiting()),
   )
 })
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))),
-    ).then(() => self.clients.claim()),
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
   )
 })
 
@@ -23,22 +35,24 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
+  // Stay inside this app’s scope (e.g. /yaobertsonyums/) — never claim the domain root
+  if (!url.href.startsWith(self.registration.scope)) return
 
-  // App shell: network-first for navigations, cache fallback
+  const shell = `${self.registration.scope}index.html`
+
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
         .then((res) => {
           const copy = res.clone()
-          caches.open(CACHE).then((cache) => cache.put('/index.html', copy))
+          caches.open(CACHE).then((cache) => cache.put(shell, copy))
           return res
         })
-        .catch(() => caches.match('/index.html')),
+        .catch(() => caches.match(shell)),
     )
     return
   }
 
-  // Static assets: stale-while-revalidate
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetching = fetch(req)
