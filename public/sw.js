@@ -1,5 +1,5 @@
 /* Light offline shell for Add to Home Screen / PWA — scoped to this app path only. */
-const CACHE = 'yums-shell-v3'
+const CACHE = 'yums-shell-v4'
 
 self.addEventListener('install', (event) => {
   const base = self.registration.scope
@@ -7,9 +7,10 @@ self.addEventListener('install', (event) => {
     base,
     `${base}index.html`,
     `${base}manifest.webmanifest`,
-    `${base}favicon.svg`,
-    `${base}icons/icon-192.png`,
-    `${base}icons/icon-512.png`,
+    `${base}favicon-v3.svg`,
+    `${base}apple-touch-icon-v3.png`,
+    `${base}icons/yums-192-v3.png`,
+    `${base}icons/yums-512-v3.png`,
   ]
   event.waitUntil(
     caches
