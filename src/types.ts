@@ -160,6 +160,32 @@ export type PlannedMeal = {
   consumedItems?: InventoryItem[]
   /** Inventory ids used only partially (half/splash) — left in kitchen. */
   partialItemIds?: string[]
+  /** ISO timestamp when this day meal was marked done (kept on calendar; also copied to history). */
+  completedAt?: string
+}
+
+/** Saved completed meal for reuse and trend tracking. */
+export type MealHistoryEntry = {
+  id: string
+  /** Calendar day the meal was for */
+  day: string
+  /** When marked done */
+  completedAt: string
+  title: string
+  mealType: MealType
+  forWhom: MealFor
+  cookedBy: CookBy
+  notes: string
+  recipeId?: string
+  ideaKey?: string
+  minutes?: number
+  slotKind: SlotKind
+  /** Ingredient names at complete-time (trends / Again) */
+  ingredients: string[]
+  /** Planned meal id this came from (de-dupe) */
+  fromMealId?: string
+  updatedBy?: PersonId
+  updatedAt?: string
 }
 
 export type LeftoverLog = {
@@ -185,6 +211,8 @@ export type AppState = {
   favorites: string[]
   leftovers: LeftoverLog[]
   weekPlan: PlannedMeal[]
+  /** Completed meals — future reference + trends */
+  mealHistory: MealHistoryEntry[]
   weekStart: string
   seedVersion: number
   /** Last person who edited shared household state */

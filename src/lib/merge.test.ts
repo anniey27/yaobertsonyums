@@ -25,6 +25,7 @@ function makeState(overrides: Partial<AppState> = {}): AppState {
     favorites: [],
     leftovers: [],
     weekPlan: [],
+    mealHistory: [],
     weekStart: '2026-12-07',
     seedVersion: 7,
     ...overrides,
@@ -164,6 +165,35 @@ describe('mergeHousehold', () => {
     const merged = mergeHousehold(local, remote, base)
 
     expect(merged.state.inventory).toEqual([])
+  })
+
+  it('unions meal history entries from both phones', () => {
+    const entryA = {
+      id: 'hist-a',
+      day: '2026-12-01',
+      completedAt: '2026-12-01T20:00:00Z',
+      title: 'Pork',
+      mealType: 'dinner' as const,
+      forWhom: 'both' as const,
+      cookedBy: 'annie' as const,
+      notes: '',
+      slotKind: 'meal' as const,
+      ingredients: ['pork'],
+    }
+    const entryB = {
+      ...entryA,
+      id: 'hist-b',
+      day: '2026-12-02',
+      completedAt: '2026-12-02T20:00:00Z',
+      title: 'Rice',
+      cookedBy: 'drew' as const,
+      ingredients: ['rice'],
+    }
+    const base = payload(makeState({ mealHistory: [] }))
+    const local = makeState({ mealHistory: [entryA] })
+    const remote = payload(makeState({ mealHistory: [entryB] }))
+    const merged = mergeHousehold(local, remote, base, 'annie', 'drew')
+    expect(merged.state.mealHistory.map((h) => h.id).sort()).toEqual(['hist-a', 'hist-b'])
   })
 
   it('merges favorite adds and removes from both phones', () => {

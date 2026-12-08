@@ -7,6 +7,7 @@ import {
   payloadFingerprint,
   toPayloadFromState,
 } from '../lib/merge'
+import { historyEntryFromMeal } from '../lib/history'
 import { normalizeMeal, placeMealInPlan, restoreConsumedItems } from '../lib/meals'
 import { clearSession, loadSession, saveSession, type Session } from '../lib/session'
 import { hasSavedState, loadState, resetToSeed, saveState } from '../lib/storage'
@@ -17,6 +18,7 @@ import type {
   EquipmentItem,
   InventoryItem,
   LeftoverLog,
+  MealHistoryEntry,
   MealType,
   PersonId,
   PlannedMeal,
@@ -219,6 +221,17 @@ export function useHousehold() {
               updatedBy: conflict.remoteBy,
               updatedAt: nowIso(),
             })) as PlannedMeal[]
+            break
+          case 'mealHistory':
+            next.mealHistory = apply(prev.mealHistory ?? [], (item) => ({
+              ...item,
+              [conflict.field]:
+                conflict.field === 'ingredients'
+                  ? JSON.parse(conflict.remoteValue || '[]')
+                  : conflict.remoteValue,
+              updatedBy: conflict.remoteBy,
+              updatedAt: nowIso(),
+            })) as MealHistoryEntry[]
             break
           case 'staples':
             next.staples = apply(prev.staples, (item) => ({
@@ -498,6 +511,39 @@ export function useHousehold() {
     })
   }
 
+  /** Mark a calendar meal done → append to history (idempotent per meal id). */
+  function completeMeal(id: string) {
+    update((prev) => {
+      const meal = prev.weekPlan.find((m) => m.id === id)
+      if (!meal) return prev
+      if (meal.completedAt) return prev
+      if ((prev.mealHistory ?? []).some((h) => h.fromMealId === id)) {
+        return {
+          ...prev,
+          weekPlan: prev.weekPlan.map((m) =>
+            m.id === id ? stamp({ ...m, completedAt: m.completedAt || nowIso() }) : m,
+          ),
+        }
+      }
+      const completedAt = nowIso()
+      const entry = stamp(historyEntryFromMeal(meal, prev.inventory, completedAt, uid('hist')))
+      return {
+        ...prev,
+        weekPlan: prev.weekPlan.map((m) =>
+          m.id === id ? stamp({ ...m, completedAt }) : m,
+        ),
+        mealHistory: [entry, ...(prev.mealHistory ?? [])],
+      }
+    })
+  }
+
+  function removeHistoryEntry(id: string) {
+    update((prev) => ({
+      ...prev,
+      mealHistory: (prev.mealHistory ?? []).filter((h) => h.id !== id),
+    }))
+  }
+
   // The visible week is this phone's own view: it isn't stamped as a household edit or synced.
   function shiftWeek(deltaWeeks: number) {
     commit((prev) => {
@@ -555,6 +601,8 @@ export function useHousehold() {
     removeLeftover,
     setMeal,
     clearMeal,
+    completeMeal,
+    removeHistoryEntry,
     shiftWeek,
     goToCurrentWeek,
     reset,

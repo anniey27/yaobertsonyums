@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDayLabel, toISODate, weekDays } from '../lib/dates'
 import {
+  mealHistoryTrends,
+  plannedMealFromHistory,
+  sortMealHistory,
+} from '../lib/history'
+import {
   buildLeftoverReheatRecipe,
   buildManualDinnerRecipe,
   cookLabel,
@@ -16,6 +21,7 @@ import { stepLines } from '../lib/recipeFormat'
 import type {
   CookBy,
   InventoryItem,
+  MealHistoryEntry,
   MealType,
   PlannedMeal,
   Recipe,
@@ -26,13 +32,27 @@ type Props = {
   weekStart: string
   plan: PlannedMeal[]
   inventory: InventoryItem[]
+  mealHistory: MealHistoryEntry[]
   onShiftWeek: (delta: number) => void
   onGoToCurrentWeek: () => void
   onSaveMeal: (meal: PlannedMeal) => void
   onClearMeal: (id: string) => void
+  onCompleteMeal: (id: string) => void
+  onRemoveHistory: (id: string) => void
   onAddRecipe?: (recipe: Recipe) => void
   /** Open GPT-depth cook page for an assigned meal (Manual dinner or Plan assign). */
   onOpenCook?: (meal: PlannedMeal) => void
+}
+
+function cookShort(c: CookBy): string {
+  if (c === 'annie') return 'Annie'
+  if (c === 'drew') return 'Drew'
+  if (c === 'both') return 'Both'
+  return 'Either'
+}
+
+function uid(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 9)}`
 }
 
 function ingredientsTextFromMeal(meal: PlannedMeal, inventory: InventoryItem[]): string {
@@ -59,10 +79,13 @@ export function CalendarView({
   weekStart,
   plan,
   inventory,
+  mealHistory,
   onShiftWeek,
   onGoToCurrentWeek,
   onSaveMeal,
   onClearMeal,
+  onCompleteMeal,
+  onRemoveHistory,
   onAddRecipe,
   onOpenCook,
 }: Props) {
@@ -71,7 +94,11 @@ export function CalendarView({
   const gaps = shoppingGaps(plan)
   const [editing, setEditing] = useState<PlannedMeal | null>(null)
   const [editIngredients, setEditIngredients] = useState('')
+  const [reuseEntry, setReuseEntry] = useState<MealHistoryEntry | null>(null)
+  const [reuseDay, setReuseDay] = useState(todayIso)
   const todayRef = useRef<HTMLElement | null>(null)
+  const historySorted = useMemo(() => sortMealHistory(mealHistory), [mealHistory])
+  const trends = useMemo(() => mealHistoryTrends(mealHistory), [mealHistory])
 
   const goTodayRef = useRef(onGoToCurrentWeek)
   goTodayRef.current = onGoToCurrentWeek
@@ -362,6 +389,7 @@ export function CalendarView({
                         <span className="soft-tag cook-tag">{cookLabel(meal.cookedBy)}</span>
                       )}
                       {meal.minutes ? <span className="soft-tag">~{meal.minutes} min</span> : null}
+                      {meal.completedAt ? <span className="soft-tag done-tag">Done</span> : null}
                     </div>
                     <h3 className="meal-title">{meal.title}</h3>
                     {meal.notes ? <p className="meal-notes">{meal.notes}</p> : null}
@@ -380,6 +408,15 @@ export function CalendarView({
                           onClick={() => onOpenCook?.(meal)}
                         >
                           Cook
+                        </button>
+                      )}
+                      {!meal.completedAt && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => onCompleteMeal(meal.id)}
+                        >
+                          Done
                         </button>
                       )}
                       <button type="button" className="btn" onClick={() => startEdit(meal)}>
@@ -432,6 +469,121 @@ export function CalendarView({
           </ul>
         )}
       </aside>
+
+      <aside className="history-panel">
+        <div className="section-head">
+          <h2>History</h2>
+        </div>
+        {trends.total === 0 ? (
+          <p className="stat-line">Mark a day Done to save it here</p>
+        ) : (
+          <>
+            <div className="history-trends">
+              <p className="stat-line">
+                {trends.total} saved
+                {trends.byCook.annie || trends.byCook.drew || trends.byCook.both
+                  ? ` · Annie ${trends.byCook.annie} · Drew ${trends.byCook.drew}${
+                      trends.byCook.both ? ` · Both ${trends.byCook.both}` : ''
+                    }`
+                  : ''}
+              </p>
+              {trends.topTitles.length > 0 && (
+                <ul className="history-top">
+                  {trends.topTitles.map((t) => (
+                    <li key={t.title}>
+                      <strong>{t.title}</strong>
+                      <span className="stat-line"> ×{t.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <ul className="history-list">
+              {historySorted.slice(0, 24).map((entry) => {
+                const label = formatDayLabel(entry.day)
+                return (
+                  <li key={entry.id} className="history-row">
+                    <div>
+                      <strong>{entry.title}</strong>
+                      <p className="stat-line">
+                        {label.weekday} {label.date}
+                        {entry.slotKind === 'tbd'
+                          ? ' · TBD'
+                          : entry.slotKind === 'dine-out'
+                            ? ' · Dine out'
+                            : ` · ${cookShort(entry.cookedBy)}`}
+                      </p>
+                    </div>
+                    <div className="form-actions history-row-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          setReuseEntry(entry)
+                          setReuseDay(todayIso)
+                        }}
+                      >
+                        Again
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => onRemoveHistory(entry.id)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )}
+      </aside>
+
+      {reuseEntry && (
+        <div className="assign-layer">
+          <button
+            type="button"
+            className="yaobert-scrim"
+            aria-label="Cancel"
+            onClick={() => setReuseEntry(null)}
+          />
+          <form
+            className="form-sheet assign-sheet history-reuse-sheet"
+            onSubmit={(e) => {
+              e.preventDefault()
+              onSaveMeal(plannedMealFromHistory(reuseEntry, reuseDay, uid('meal')))
+              setReuseEntry(null)
+            }}
+          >
+            <h3>Again</h3>
+            <p className="meal-notes">{reuseEntry.title}</p>
+            <label className="field">
+              Day
+              <select value={reuseDay} onChange={(e) => setReuseDay(e.target.value)}>
+                {days.map((d) => {
+                  const label = formatDayLabel(d)
+                  return (
+                    <option key={d} value={d}>
+                      {label.weekday} {label.date}
+                      {d === todayIso ? ' · today' : ''}
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+            <div className="form-actions">
+              <button type="submit" className="btn btn-primary">
+                Add to day
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setReuseEntry(null)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </section>
   )
 }

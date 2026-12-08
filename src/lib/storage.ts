@@ -39,6 +39,7 @@ function migrate(parsed: AppState): AppState {
   let recipes = parsed.recipes ?? []
   let favorites = parsed.favorites ?? []
   let leftovers = parsed.leftovers ?? []
+  const mealHistory = parsed.mealHistory ?? []
 
   if (version < SEED_VERSION) {
     const stapleIds = new Set(SEED_STAPLES.map((s) => s.id))
@@ -93,6 +94,7 @@ function migrate(parsed: AppState): AppState {
     favorites,
     leftovers: leftovers.length ? leftovers : base.leftovers,
     weekPlan,
+    mealHistory,
     weekStart: parsed.weekStart || base.weekStart,
     seedVersion: SEED_VERSION,
     lastEditedBy: parsed.lastEditedBy,

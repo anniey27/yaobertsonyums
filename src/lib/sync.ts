@@ -22,6 +22,7 @@ export type SyncPayload = {
   favorites: AppState['favorites']
   leftovers: AppState['leftovers']
   weekPlan: AppState['weekPlan']
+  mealHistory: AppState['mealHistory']
   weekStart: AppState['weekStart']
   seedVersion: AppState['seedVersion']
   lastEditedBy?: PersonId

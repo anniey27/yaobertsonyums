@@ -639,6 +639,7 @@ export function normalizeMeal(meal: PlannedMeal): PlannedMeal {
     slotKind: inferred,
     consumedItems: meal.consumedItems,
     partialItemIds: meal.partialItemIds,
+    completedAt: meal.completedAt,
   }
 }
 

@@ -4,6 +4,7 @@ import type {
   EquipmentItem,
   InventoryItem,
   LeftoverLog,
+  MealHistoryEntry,
   PersonId,
   PlannedMeal,
   PreferenceProfile,
@@ -14,7 +15,16 @@ import type { SyncPayload } from './sync'
 
 export type SyncConflict = {
   id: string
-  collection: 'inventory' | 'weekPlan' | 'leftovers' | 'staples' | 'equipment' | 'recipes' | 'preferences' | 'favorites'
+  collection:
+    | 'inventory'
+    | 'weekPlan'
+    | 'leftovers'
+    | 'staples'
+    | 'equipment'
+    | 'recipes'
+    | 'preferences'
+    | 'favorites'
+    | 'mealHistory'
   itemId: string
   label: string
   field: string
@@ -317,6 +327,7 @@ export function toPayloadFromState(state: AppState): SyncPayload {
     favorites: state.favorites,
     leftovers: state.leftovers,
     weekPlan: state.weekPlan,
+    mealHistory: state.mealHistory ?? [],
     weekStart: state.weekStart,
     seedVersion: state.seedVersion,
     lastEditedBy: state.lastEditedBy,
@@ -337,6 +348,7 @@ export function stateFromPayload(local: AppState, payload: SyncPayload): AppStat
     favorites: payload.favorites ?? local.favorites,
     leftovers: payload.leftovers ?? local.leftovers,
     weekPlan: payload.weekPlan ?? local.weekPlan,
+    mealHistory: payload.mealHistory ?? local.mealHistory ?? [],
     weekStart: payload.weekStart || local.weekStart,
     seedVersion: payload.seedVersion ?? local.seedVersion,
     lastEditedBy: payload.lastEditedBy ?? local.lastEditedBy,
@@ -362,6 +374,7 @@ export function payloadFingerprint(payload: SyncPayload): string {
     favorites: [...(payload.favorites ?? [])].sort(),
     leftovers: sortedById(payload.leftovers),
     weekPlan: sortedById(payload.weekPlan),
+    mealHistory: sortedById(payload.mealHistory),
     seedVersion: payload.seedVersion,
   })
 }
@@ -449,11 +462,38 @@ export function mergeHousehold(
       'assignedBy',
       'consumedItems',
       'partialItemIds',
+      'completedAt',
     ],
     localBy,
     remoteBy ?? remotePayload.lastEditedBy,
   )
   conflicts.push(...plan.conflicts)
+
+  const history = mergeById<MealHistoryEntry>(
+    base.mealHistory ?? [],
+    local.mealHistory ?? [],
+    remoteState.mealHistory ?? [],
+    'mealHistory',
+    (i) => `${i.day} ${i.title}`,
+    [
+      'day',
+      'completedAt',
+      'title',
+      'mealType',
+      'forWhom',
+      'cookedBy',
+      'notes',
+      'recipeId',
+      'ideaKey',
+      'minutes',
+      'slotKind',
+      'ingredients',
+      'fromMealId',
+    ],
+    localBy,
+    remoteBy ?? remotePayload.lastEditedBy,
+  )
+  conflicts.push(...history.conflicts)
 
   const staples = mergeById<Staple>(
     base.staples ?? [],
@@ -540,6 +580,7 @@ export function mergeHousehold(
     inventory: inv.items,
     leftovers: leftovers.items,
     weekPlan: plan.items,
+    mealHistory: history.items,
     staples: staples.items,
     equipment: equipment.items,
     recipes: [...byKey.values()],

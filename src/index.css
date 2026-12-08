@@ -954,6 +954,61 @@ textarea {
   font-weight: 700;
 }
 
+.done-tag {
+  color: var(--forest-deep);
+  border-color: rgba(47, 95, 130, 0.28);
+  background: rgba(47, 95, 130, 0.08);
+}
+
+.history-panel {
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.history-trends {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.history-top,
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.history-top li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.45rem;
+  align-items: baseline;
+}
+
+.history-row {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.65rem 0;
+  border-top: 1px dashed rgba(74, 127, 160, 0.12);
+}
+
+.history-row:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.history-row strong {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--forest-deep);
+}
+
+.history-row-actions {
+  margin-top: 0;
+}
+
 .meal-lunch {
   padding-left: 0.55rem;
   border-left: 3px solid var(--honey);

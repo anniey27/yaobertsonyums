@@ -496,6 +496,7 @@ export function createSeedState(): AppState {
     favorites: [],
     leftovers: SEED_LEFTOVERS.map((l) => ({ ...l })),
     weekPlan: [],
+    mealHistory: [],
     weekStart: mondayOf(new Date()),
     seedVersion: SEED_VERSION,
   }

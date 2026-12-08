@@ -285,10 +285,13 @@ export default function App() {
             weekStart={state.weekStart}
             plan={state.weekPlan}
             inventory={state.inventory}
+            mealHistory={state.mealHistory ?? []}
             onShiftWeek={household.shiftWeek}
             onGoToCurrentWeek={household.goToCurrentWeek}
             onSaveMeal={household.setMeal}
             onClearMeal={household.clearMeal}
+            onCompleteMeal={household.completeMeal}
+            onRemoveHistory={household.removeHistoryEntry}
             onAddRecipe={household.addRecipe}
             onOpenCook={openCook}
           />
