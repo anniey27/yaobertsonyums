@@ -4,10 +4,10 @@ import {
   assignManualDinnerConsuming,
   assignOptionConsuming,
   buildManualDinnerRecipe,
+  buildRefreshBatch,
   inventoryAvailableForPlanning,
   listMealOptions,
   makeNeedToBuyItem,
-  nextOptionsBatch,
   OPTIONS_BATCH,
   optionUsesAvailableInventory,
   reservationsByItemId,
@@ -165,14 +165,6 @@ export function PlanView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [freeInvKey, freeInventory, pool, stretchPool, optionById, declinedIds])
 
-  // If list emptied (all declined / depleted), reseed from new pool
-  useEffect(() => {
-    if (!seededRef.current) return
-    if (activeIds.length > 0) return
-    const next = pickFreshBatch(pool, new Set(), OPTIONS_BATCH)
-    if (next.length) setActiveIds(next.map((o) => o.id))
-  }, [pool, activeIds.length, declinedSet, freeInventory])
-
   const shownOptions = useMemo(
     () =>
       activeIds
@@ -183,6 +175,14 @@ export function PlanView({
         ),
     [activeIds, optionById, freeInventory],
   )
+
+  // If nothing valid is showing (all declined / depleted), reseed from free inventory
+  useEffect(() => {
+    if (!seededRef.current) return
+    if (shownOptions.length > 0) return
+    const next = pickFreshBatch(pool, new Set(), OPTIONS_BATCH)
+    if (next.length) setActiveIds(next.map((o) => o.id))
+  }, [pool, shownOptions.length, declinedSet, freeInventory])
 
   const favoriteOptions = shownOptions.filter(
     (o) => favorites.includes(o.id) || favorites.includes(o.key),
@@ -443,30 +443,18 @@ export function PlanView({
   }
 
   function refreshOptions() {
-    // Replace the list from remaining free inventory (don’t keep depleted recipes)
+    // New batch from remaining free inventory — skip current cards so the list changes
     const nextRound = refreshRound + 1
-    const blocked = new Set<string>(declinedIds)
-    let added = pickFreshBatch(pool, blocked, OPTIONS_BATCH)
-    for (const a of added) blocked.add(a.id)
-    if (added.length < OPTIONS_BATCH) {
-      const stretchExtras = pickFreshBatch(stretchPool, blocked, OPTIONS_BATCH - added.length)
-      added = [...added, ...stretchExtras]
-      for (const a of stretchExtras) blocked.add(a.id)
-    }
-    if (added.length < OPTIONS_BATCH) {
-      const more = nextOptionsBatch(
-        [],
-        freeInventory,
-        [...blocked],
-        declinedSet,
-        nextRound,
-        OPTIONS_BATCH - added.length,
-      )
-      added = [...added, ...more.added]
-      for (const recipe of more.improvised) onAddRecipe?.(recipe)
-    } else {
-      for (const recipe of added.filter((a) => a.source === 'improv')) onAddRecipe?.(recipe)
-    }
+    const { added, improvised } = buildRefreshBatch({
+      pool,
+      stretchPool,
+      inventory: freeInventory,
+      declinedIds,
+      currentIds: activeIds,
+      round: nextRound,
+      batchSize: OPTIONS_BATCH,
+    })
+    for (const recipe of improvised) onAddRecipe?.(recipe)
 
     if (added.length === 0) {
       setRefreshNote('No ideas from what’s left — decline fewer, add groceries, or ask Yaobert.')

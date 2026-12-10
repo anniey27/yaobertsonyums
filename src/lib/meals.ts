@@ -620,6 +620,78 @@ export function nextOptionsBatch(
   return { added: [...fromPool, ...improvised], improvised }
 }
 
+function takeAvailableOptions(
+  fromPool: RankedMealOption[],
+  inventory: InventoryItem[],
+  blocked: Set<string>,
+  count: number,
+): RankedMealOption[] {
+  if (count <= 0) return []
+  return fromPool
+    .filter((o) => !blocked.has(o.id) && optionUsesAvailableInventory(o, inventory))
+    .slice(0, count)
+}
+
+/**
+ * Build a fresh Meal options batch from remaining free inventory.
+ * Skips the currently shown cards first so Refresh visibly regenerates; wraps only when
+ * the unused pool is exhausted; then stretch + improvise.
+ */
+export function buildRefreshBatch(input: {
+  pool: RankedMealOption[]
+  stretchPool: RankedMealOption[]
+  inventory: InventoryItem[]
+  declinedIds: Iterable<string>
+  currentIds: Iterable<string>
+  round: number
+  batchSize?: number
+}): { added: RankedMealOption[]; improvised: RankedMealOption[] } {
+  const batchSize = input.batchSize ?? OPTIONS_BATCH
+  const declined = new Set(input.declinedIds)
+  const current = new Set(input.currentIds)
+  const blocked = new Set<string>([...declined, ...current])
+
+  let added = takeAvailableOptions(input.pool, input.inventory, blocked, batchSize)
+  for (const o of added) blocked.add(o.id)
+
+  if (added.length < batchSize) {
+    // Wrap: allow previously shown (still honor declined + free inventory)
+    const wrapBlocked = new Set<string>([...declined, ...added.map((o) => o.id)])
+    const wrap = takeAvailableOptions(
+      input.pool,
+      input.inventory,
+      wrapBlocked,
+      batchSize - added.length,
+    )
+    added = [...added, ...wrap]
+    for (const o of wrap) blocked.add(o.id)
+  }
+
+  if (added.length < batchSize) {
+    const stretch = takeAvailableOptions(
+      input.stretchPool,
+      input.inventory,
+      blocked,
+      batchSize - added.length,
+    )
+    added = [...added, ...stretch]
+    for (const o of stretch) blocked.add(o.id)
+  }
+
+  let improvised: RankedMealOption[] = []
+  if (added.length < batchSize) {
+    improvised = improviseMealBatch(
+      input.inventory,
+      input.round,
+      blocked,
+      batchSize - added.length,
+    )
+    added = [...added, ...improvised]
+  }
+
+  return { added, improvised }
+}
+
 export function normalizeMeal(meal: PlannedMeal): PlannedMeal {
   const inferred: SlotKind =
     meal.slotKind ??
